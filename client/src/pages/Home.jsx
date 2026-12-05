@@ -64,14 +64,9 @@ const FALLBACK_GUIDES = [
   { id: 'ketut', name: 'Ketut A.', role: 'Adventure guide & photographer', years: '6 years', bio: 'Ketut keeps the group moving and captures the day so you can stay present. Ask him for the best photo spot.', languages: 'English · Indonesian', initials: 'KA', color: '#8a6f3d' },
 ];
 
-const FALLBACK_REVIEWS = [
-  { id: 'r1', name: 'Sarah M.', country: 'Australia', date: '2 weeks ago', tour: 'Egar Canyon', rating: 5, source: 'Google', initials: 'SM', color: '#0077B6', quote: 'The Egar Canyon day was the highlight of our Bali trip. Our guide was calm, funny and incredibly safety-focused. The rappel felt challenging but totally doable.' },
-  { id: 'r2', name: 'Jonas K.', country: 'Germany', date: '1 month ago', tour: 'Maboya Canyon', rating: 5, source: 'Google', initials: 'JK', color: '#0093DD', quote: 'We booked as a couple with zero canyoning experience. Everything was explained clearly, the gear was in great condition, and the natural slides were unreal.' },
-  { id: 'r3', name: 'Emma R.', country: 'United Kingdom', date: '1 month ago', tour: 'Samba Canyon', rating: 5, source: 'TripAdvisor', initials: 'ER', color: '#8a6f3d', quote: 'Samba is not for the faint-hearted — exactly what we wanted. The team checked water levels carefully and the whole day felt professional.' },
-  { id: 'r4', name: 'Liam O.', country: 'Ireland', date: '2 months ago', tour: 'Egar Canyon', rating: 5, source: 'Google', initials: 'LO', color: '#4d6b8a', quote: 'Pickup from Ubud was on time, lunch was delicious, and the photos are amazing. Worth every rupiah.' },
-  { id: 'r5', name: 'Aiko T.', country: 'Japan', date: '2 months ago', tour: 'Maboya Canyon', rating: 5, source: 'Google', initials: 'AT', color: '#7a5a4a', quote: 'As a solo traveller I felt welcome immediately. Great energy, and the canyon is stunning. I would book again in a heartbeat.' },
-  { id: 'r6', name: 'Marco B.', country: 'Italy', date: '3 months ago', tour: 'Aling Canyon', rating: 5, source: 'TripAdvisor', initials: 'MB', color: '#006C9F', quote: 'Aling was a proper adventure. Big rappels, beautiful cave sections, and guides who clearly love what they do. Safety was never an afterthought.' },
-];
+// No invented testimonials. Reviews come only from the database, where each row
+// can be traced back to a real Google or TripAdvisor review via source_url.
+const FALLBACK_REVIEWS = [];
 
 const FALLBACK_GALLERY = [
   { id: '34997124', caption: 'Into the canyon', alt: 'A group canyoning through a rocky canyon with ropes and guides' },
@@ -507,7 +502,11 @@ export default function Home() {
         <div className="wrap">
           <div className="section-head" data-reveal>
             <div><span className="kicker">Stories from the canyon</span><h2>Memories worth sharing.</h2></div>
-            <p>Real words from guests who trusted us with their Bali adventure.</p>
+            <p>
+              {rating.liveReviews || reviews.length
+                ? 'Real words from guests who trusted us with their Bali adventure.'
+                : 'Our rating, kept in sync with our Google Maps profile.'}
+            </p>
           </div>
           <div className="review-summary" data-reveal>
             <div className="rating-big">
@@ -518,13 +517,16 @@ export default function Home() {
               <div className="rating-bars-note">
                 <span>Rating and reviews from Google Maps. Ordered by relevance.</span>
               </div>
+            ) : rating.live ? (
+              <div className="rating-bars-note">
+                <span>
+                  {reviews.length
+                    ? 'Rating from Google Maps. Guest stories below are collected by our team.'
+                    : 'Rating from Google Maps. Open the full profile to read every review.'}
+                </span>
+              </div>
             ) : (
               <>
-                {rating.live ? (
-                  <div className="rating-bars-note">
-                    <span>Rating from Google Maps. Guest stories below are collected by our team.</span>
-                  </div>
-                ) : null}
                 <div className="rating-bars" aria-hidden="true">
                   {[5, 4, 3, 2, 1].map((score) => {
                     const share = reviews.length
@@ -544,43 +546,49 @@ export default function Home() {
               <a className="btn btn-outline btn-sm" href={rating.mapsUri || site.tripadvisorUrl || 'https://www.google.com/maps/'} target="_blank" rel="noopener noreferrer">Read all reviews <Icon name="arrow" /></a>
             </div>
           </div>
-          <div className="review-grid" id="reviewGrid">
-            {rating.liveReviews
-              ? content.google.reviews.map((review) => (
-                  <article className="review" key={review.id} data-reveal>
-                    <div className="review-top">
-                      <Stars rating={review.rating} />
-                      <a className="review-source" href={review.mapsUri || rating.mapsUri} target="_blank" rel="noopener noreferrer">Google</a>
-                    </div>
-                    <blockquote>“{review.text}”</blockquote>
-                    <div className="reviewer">
-                      {review.authorPhoto ? (
-                        <img className="reviewer-avatar" src={review.authorPhoto} alt="" width="36" height="36" loading="lazy" referrerPolicy="no-referrer" />
-                      ) : (
-                        <span className="reviewer-avatar" aria-hidden="true">{review.author.slice(0, 1)}</span>
-                      )}
-                      <div>
-                        <a href={review.authorUri || review.mapsUri} target="_blank" rel="noopener noreferrer"><b>{review.author}</b></a>
-                        <small>{review.relativeDate}{review.publishedAt ? ` · ${new Date(review.publishedAt).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}` : ''}</small>
+          {rating.liveReviews || reviews.length ? (
+            <div className="review-grid" id="reviewGrid">
+              {rating.liveReviews
+                ? content.google.reviews.map((review) => (
+                    <article className="review" key={review.id} data-reveal>
+                      <div className="review-top">
+                        <Stars rating={review.rating} />
+                        <a className="review-source" href={review.mapsUri || rating.mapsUri} target="_blank" rel="noopener noreferrer">Google</a>
                       </div>
-                    </div>
-                  </article>
-                ))
-              : reviews.map((review) => (
-                  <article className="review" key={review.id || review.name} data-reveal>
-                    <div className="review-top">
-                      <Stars rating={review.rating} />
-                      <span className="review-source">{review.source}</span>
-                    </div>
-                    <blockquote>“{review.quote}”</blockquote>
-                    <div className="reviewer">
-                      <span className="reviewer-avatar" style={{ background: review.color }} aria-hidden="true">{review.initials}</span>
-                      <div><b>{review.name}</b><small>{review.country} · {review.date}</small></div>
-                      <span className="review-tour">{String(review.tour).replace(' Canyon', '')}</span>
-                    </div>
-                  </article>
-                ))}
-          </div>
+                      <blockquote>“{review.text}”</blockquote>
+                      <div className="reviewer">
+                        {review.authorPhoto ? (
+                          <img className="reviewer-avatar" src={review.authorPhoto} alt="" width="36" height="36" loading="lazy" referrerPolicy="no-referrer" />
+                        ) : (
+                          <span className="reviewer-avatar" aria-hidden="true">{review.author.slice(0, 1)}</span>
+                        )}
+                        <div>
+                          <a href={review.authorUri || review.mapsUri} target="_blank" rel="noopener noreferrer"><b>{review.author}</b></a>
+                          <small>{review.relativeDate}{review.publishedAt ? ` · ${new Date(review.publishedAt).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}` : ''}</small>
+                        </div>
+                      </div>
+                    </article>
+                  ))
+                : reviews.map((review) => (
+                    <article className="review" key={review.id || review.name} data-reveal>
+                      <div className="review-top">
+                        <Stars rating={review.rating} />
+                        {review.sourceUrl ? (
+                          <a className="review-source" href={review.sourceUrl} target="_blank" rel="noopener noreferrer">{review.source}</a>
+                        ) : (
+                          <span className="review-source">{review.source}</span>
+                        )}
+                      </div>
+                      <blockquote>“{review.quote}”</blockquote>
+                      <div className="reviewer">
+                        <span className="reviewer-avatar" style={{ background: review.color }} aria-hidden="true">{review.initials}</span>
+                        <div><b>{review.name}</b><small>{review.country} · {review.date}</small></div>
+                        <span className="review-tour">{String(review.tour).replace(' Canyon', '')}</span>
+                      </div>
+                    </article>
+                  ))}
+            </div>
+          ) : null}
           {rating.liveReviews ? (
             <p className="review-attribution">
               Ratings and reviews powered by <a href={rating.mapsUri} target="_blank" rel="noopener noreferrer">Google Maps</a>. Reviews are ordered by relevance.

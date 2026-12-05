@@ -72,6 +72,7 @@ create table if not exists public.reviews (
   tour text not null,
   rating integer not null check (rating between 1 and 5),
   source text,
+  source_url text,
   initials text,
   color text,
   quote text not null,

@@ -6,9 +6,16 @@ import { asBool, asInt, asNullableText, asText, insertSql, updateSql } from './_
 
 const router = Router();
 
+/** Platforms whose name may only be used when the original review is linked. */
+const VERIFIABLE_SOURCES = ['google', 'tripadvisor'];
+
+function isVerifiableSource(source) {
+  return VERIFIABLE_SOURCES.includes(String(source || '').trim().toLowerCase());
+}
+
 function readInput(body, { partial = false } = {}) {
   const data = {};
-  const text = { name: 120, country: 120, date_label: 60, tour: 120, source: 60, initials: 8, color: 20, quote: 2000 };
+  const text = { name: 120, country: 120, date_label: 60, tour: 120, source: 60, initials: 8, color: 20, quote: 2000, source_url: 500 };
   for (const [key, max] of Object.entries(text)) {
     if (body[key] !== undefined) data[key] = asNullableText(body[key], max);
   }
@@ -25,6 +32,19 @@ function readInput(body, { partial = false } = {}) {
     if (!data.date_label) data.date_label = new Date().toISOString().slice(0, 10);
     if (data.published === undefined) data.published = true;
   }
+
+  // A review attributed to Google or TripAdvisor must link to the original,
+  // otherwise the label is an unverifiable claim about a third party.
+  if (isVerifiableSource(data.source) && !data.source_url) {
+    throw httpError(
+      400,
+      `A review labelled "${data.source}" needs a source URL so the claim can be verified. Add the link to the original review, or change the source to something like "Guest survey".`
+    );
+  }
+  if (data.source_url && !/^https?:\/\//i.test(data.source_url)) {
+    throw httpError(400, 'Source URL must start with http:// or https://.');
+  }
+
   return data;
 }
 
@@ -61,6 +81,19 @@ router.patch(
       if (!current.rows[0]) throw httpError(404, 'Review not found.');
       return res.json({ success: true, review: current.rows[0] });
     }
+
+    // Validate the merged row, not just the incoming patch: switching the source
+    // to Google must fail when the existing row has no source URL.
+    const current = await query('select * from public.reviews where id = $1', [req.params.id]);
+    if (!current.rows[0]) throw httpError(404, 'Review not found.');
+    const merged = { ...current.rows[0], ...data };
+    if (isVerifiableSource(merged.source) && !merged.source_url) {
+      throw httpError(
+        400,
+        `A review labelled "${merged.source}" needs a source URL so the claim can be verified. Add the link to the original review, or change the source to something like "Guest survey".`
+      );
+    }
+
     const { rows } = await query(statement.text, statement.values);
     if (!rows[0]) throw httpError(404, 'Review not found.');
     await writeAudit(req, { action: 'update', entity: 'review', entityId: req.params.id, diff: data });

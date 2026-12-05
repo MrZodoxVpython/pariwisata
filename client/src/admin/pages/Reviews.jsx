@@ -11,7 +11,8 @@ const EMPTY = {
   date_label: new Date().toISOString().slice(0, 10),
   tour: '',
   rating: 5,
-  source: 'Google',
+  source: '',
+  source_url: '',
   initials: '',
   color: '#0093DD',
   quote: '',
@@ -126,7 +127,18 @@ export default function Reviews() {
               {[5, 4, 3, 2, 1].map((value) => <option key={value} value={value}>{value} ★</option>)}
             </select>
           </Field>
-          <Field label="Source"><input value={form.source || ''} onChange={(event) => setForm((prev) => ({ ...prev, source: event.target.value }))} /></Field>
+          <Field
+            label="Source"
+            hint='Only use "Google" or "TripAdvisor" when you also paste the link to the original review. Otherwise use something like "Guest survey".'
+          >
+            <input value={form.source || ''} onChange={(event) => setForm((prev) => ({ ...prev, source: event.target.value }))} />
+          </Field>
+          <Field
+            label="Source URL"
+            hint="Link to the original review. Required when the source is Google or TripAdvisor."
+          >
+            <input value={form.source_url || ''} onChange={(event) => setForm((prev) => ({ ...prev, source_url: event.target.value }))} placeholder="https://…" />
+          </Field>
           <Field label="Initials"><input value={form.initials || ''} onChange={(event) => setForm((prev) => ({ ...prev, initials: event.target.value }))} /></Field>
           <Field label="Avatar color"><input type="color" value={form.color || '#0093DD'} onChange={(event) => setForm((prev) => ({ ...prev, color: event.target.value }))} /></Field>
           <Field label="Quote" className="span-2"><textarea rows={4} value={form.quote} onChange={(event) => setForm((prev) => ({ ...prev, quote: event.target.value }))} required /></Field>

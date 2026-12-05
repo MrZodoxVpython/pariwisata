@@ -48,6 +48,7 @@ export function serializeReview(row) {
     tour: row.tour,
     rating: row.rating,
     source: row.source,
+    sourceUrl: row.source_url,
     initials: row.initials,
     color: row.color,
     quote: row.quote,

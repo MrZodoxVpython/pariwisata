@@ -189,8 +189,8 @@ async function seed() {
     for (const [index, review] of REVIEWS.entries()) {
       await client.query(
         `insert into public.reviews
-          (name, country, date_label, tour, rating, source, initials, color, quote, sort_order)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+          (name, country, date_label, tour, rating, source, source_url, initials, color, quote, sort_order)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
         [
           review.name,
           review.country,
@@ -198,6 +198,7 @@ async function seed() {
           review.tour,
           review.rating,
           review.source,
+          review.source_url || null,
           review.initials,
           review.color,
           review.quote,
