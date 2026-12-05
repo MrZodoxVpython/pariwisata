@@ -1,5 +1,6 @@
 import Icon from '../components/Icon';
 import { useApp } from '../context/AppContext';
+import { useRating, formatRating } from '../lib/useRating';
 
 const FALLBACK_GUIDES = [
   { id: 'made', name: 'Made W.', role: 'Lead canyon guide', years: '10 years', bio: 'Born in Tabanan and happiest in the water. Made knows the seasonal lines and reads the canyon before every descent.', languages: 'English · Indonesian', initials: 'MW', color: '#0077B6' },
@@ -9,6 +10,7 @@ const FALLBACK_GUIDES = [
 
 export default function About() {
   const { content, openPolicy } = useApp();
+  const rating = useRating();
   const guides = content.guides.length ? content.guides : FALLBACK_GUIDES;
 
   return (
@@ -30,7 +32,7 @@ export default function About() {
           <div className="media-stack">
             <img className="media-main" src="/assets/tours/samba.webp" width="934" height="1400" alt="A canyoning guide rappelling down a tall jungle waterfall in Bali" loading="lazy" style={{ objectPosition: 'center 20%' }} />
             <img className="media-secondary" src="https://images.pexels.com/photos/4534200/pexels-photo-4534200.jpeg?auto=compress&cs=tinysrgb&w=800" width="800" height="600" alt="A canyoning guide rappelling beside a waterfall" loading="lazy" />
-            <div className="stat-float"><span className="stars" aria-hidden="true">★★★★★</span><strong>4.9/5</strong><span>from 312 guest reviews</span></div>
+            <div className="stat-float"><span className="stars" aria-hidden="true">★★★★★</span><strong>{formatRating(rating.rating)}/5</strong><span>from {rating.count} guest reviews</span></div>
           </div>
           <div className="why-copy">
             <span className="kicker">More than a tour</span>

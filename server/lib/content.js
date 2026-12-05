@@ -1,4 +1,5 @@
 import { query } from '../lib/db.js';
+import { getGoogleReviews } from '../lib/googleReviews.js';
 import {
   serializeTour,
   serializePickup,
@@ -36,6 +37,7 @@ export async function loadContent() {
   ]);
 
   const siteRow = site.rows[0];
+  const google = await getGoogleReviews();
 
   return {
     site: siteRow
@@ -54,8 +56,10 @@ export async function loadContent() {
           announcement: siteRow.announcement,
           announcementActive: siteRow.announcement_active,
           mapUrl: siteRow.map_url,
+          tripadvisorUrl: siteRow.tripadvisor_url,
         }
       : null,
+    google,
     tours: tours.rows.map(serializeTour),
     pickups: pickups.rows.map(serializePickup),
     reviews: reviews.rows.map(serializeReview),

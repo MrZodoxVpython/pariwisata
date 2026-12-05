@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useApp, useSite } from '../context/AppContext';
+import { useRating, formatRating } from '../lib/useRating';
 import Icon from './Icon';
 
 const navLinks = [
@@ -17,6 +18,7 @@ const LOGO = 'https://i.ibb.co.com/7tT2vxbG/CANYONING-BALI-Photoroom.png';
 export default function Navbar() {
   const site = useSite();
   const { currency, setCurrency, openBooking, language, toggleLanguage } = useApp();
+  const rating = useRating();
   const location = useLocation();
   const navigate = useNavigate();
   const [theme, setTheme] = useState(() => {
@@ -71,8 +73,8 @@ export default function Navbar() {
         <div className="wrap topbar-inner">
           <span className="topbar-note"><span className="pulse" /> Canyoning in North Bali · Guides since 2016</span>
           <div className="topbar-right">
-            <a href="#reviews" onClick={goToSection('reviews')} className="topbar-rating" aria-label="4.9 out of 5 from 312 reviews">
-              <span className="stars" aria-hidden="true">★★★★★</span> <strong>4.9</strong> <span>(312 reviews)</span>
+            <a href="#reviews" onClick={goToSection('reviews')} className="topbar-rating" aria-label={`${formatRating(rating.rating)} out of 5 from ${rating.count} reviews`}>
+              <span className="stars" aria-hidden="true">★★★★★</span> <strong>{formatRating(rating.rating)}</strong> <span>({rating.count} reviews)</span>
             </a>
             <div className="currency-wrap">
               <label htmlFor="currencySelect">Currency</label>

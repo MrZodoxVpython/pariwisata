@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useApp, useSite } from '../context/AppContext';
+import { useRating, formatRating } from '../lib/useRating';
 import Icon from '../components/Icon';
 import {
   addDays,
@@ -123,6 +124,7 @@ function Stars({ rating, label }) {
 export default function Home() {
   const { content, currency, openBooking, openQuiz, openPolicy, openArticle, openTourDetail, openLightbox } = useApp();
   const site = useSite();
+  const rating = useRating();
   const [filter, setFilter] = useState('all');
   const [heroIndex, setHeroIndex] = useState(0);
   const [showCompare, setShowCompare] = useState(false);
@@ -213,7 +215,7 @@ export default function Home() {
               <a className="btn btn-primary" href="#adventures">Explore canyons <Icon name="arrow" /></a>
             </div>
             <div className="hero-proof">
-              <span><Icon name="star" /> 4.9/5 · 312 reviews</span>
+              <span><Icon name="star" /> {formatRating(rating.rating)}/5 · {rating.count} reviews</span>
               <span><Icon name="check" /> Free cancellation 48h</span>
               <span><Icon name="users" /> Small groups</span>
               <span><Icon name="pin" /> Hotel pickup</span>
@@ -251,7 +253,7 @@ export default function Home() {
               <button className="btn btn-primary" type="submit">Check availability <Icon name="arrow" /></button>
               <div className="hero-card-foot">
                 <span>From <strong data-money="1750000">{formatMoney(1750000, currency)}</strong> / person</span>
-                <span className="mini-rating">★ 4.9</span>
+                <span className="mini-rating">★ {formatRating(rating.rating)}</span>
               </div>
             </form>
           </aside>
@@ -408,7 +410,7 @@ export default function Home() {
           <div className="media-stack" data-reveal>
             <img className="media-main" src="/assets/tours/samba.webp" width="934" height="1400" alt="A canyoning guide rappelling down a tall jungle waterfall in Bali" loading="lazy" decoding="async" style={{ objectPosition: 'center 20%' }} />
             <img className="media-secondary" src="https://images.pexels.com/photos/4534200/pexels-photo-4534200.jpeg?auto=compress&cs=tinysrgb&w=800" width="800" height="600" alt="A canyoning guide rappelling beside a waterfall" loading="lazy" decoding="async" />
-            <div className="stat-float"><span className="stars" aria-hidden="true">★★★★★</span><strong>4.9/5</strong><span>from 312 guest reviews</span></div>
+            <div className="stat-float"><span className="stars" aria-hidden="true">★★★★★</span><strong>{formatRating(rating.rating)}/5</strong><span>from {rating.count} guest reviews</span></div>
           </div>
           <div className="why-copy" data-reveal>
             <span className="kicker">More than a tour</span>
@@ -509,37 +511,74 @@ export default function Home() {
           </div>
           <div className="review-summary" data-reveal>
             <div className="rating-big">
-              <strong>4.9</strong>
-              <div><span className="stars" aria-hidden="true">★★★★★</span><span>from 312 guest reviews</span></div>
+              <strong>{formatRating(rating.rating)}</strong>
+              <div><span className="stars" aria-hidden="true">★★★★★</span><span>from {rating.count} guest reviews</span></div>
             </div>
-            <div className="rating-bars" aria-hidden="true">
-              <div className="rating-bar"><span>5</span><span className="bar"><i style={{ width: '92%' }} /></span><span>92%</span></div>
-              <div className="rating-bar"><span>4</span><span className="bar"><i style={{ width: '6%' }} /></span><span>6%</span></div>
-              <div className="rating-bar"><span>3</span><span className="bar"><i style={{ width: '2%' }} /></span><span>2%</span></div>
-              <div className="rating-bar"><span>2</span><span className="bar"><i style={{ width: '0%' }} /></span><span>0%</span></div>
-              <div className="rating-bar"><span>1</span><span className="bar"><i style={{ width: '0%' }} /></span><span>0%</span></div>
-            </div>
+            {rating.live ? (
+              <div className="rating-bars-note">
+                <span>Rating and reviews from Google Maps. Ordered by relevance.</span>
+              </div>
+            ) : (
+              <div className="rating-bars" aria-hidden="true">
+                {[5, 4, 3, 2, 1].map((score) => {
+                  const share = reviews.length
+                    ? Math.round((reviews.filter((r) => r.rating === score).length / reviews.length) * 100)
+                    : 0;
+                  return (
+                    <div className="rating-bar" key={score}>
+                      <span>{score}</span><span className="bar"><i style={{ width: `${share}%` }} /></span><span>{share}%</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
             <div className="rating-cta">
-              <span>98% of guests would recommend us</span>
-              <a className="btn btn-outline btn-sm" href="https://www.google.com/maps/" target="_blank" rel="noopener noreferrer">Read all reviews <Icon name="arrow" /></a>
+              <span>{rating.live ? 'Verified on Google Maps' : 'Guest reviews collected by our team'}</span>
+              <a className="btn btn-outline btn-sm" href={rating.mapsUri || site.tripadvisorUrl || 'https://www.google.com/maps/'} target="_blank" rel="noopener noreferrer">Read all reviews <Icon name="arrow" /></a>
             </div>
           </div>
           <div className="review-grid" id="reviewGrid">
-            {reviews.map((review) => (
-              <article className="review" key={review.id || review.name} data-reveal>
-                <div className="review-top">
-                  <Stars rating={review.rating} />
-                  <span className="review-source">{review.source}</span>
-                </div>
-                <blockquote>“{review.quote}”</blockquote>
-                <div className="reviewer">
-                  <span className="reviewer-avatar" style={{ background: review.color }} aria-hidden="true">{review.initials}</span>
-                  <div><b>{review.name}</b><small>{review.country} · {review.date}</small></div>
-                  <span className="review-tour">{String(review.tour).replace(' Canyon', '')}</span>
-                </div>
-              </article>
-            ))}
+            {rating.live
+              ? content.google.reviews.map((review) => (
+                  <article className="review" key={review.id} data-reveal>
+                    <div className="review-top">
+                      <Stars rating={review.rating} />
+                      <a className="review-source" href={review.mapsUri || rating.mapsUri} target="_blank" rel="noopener noreferrer">Google</a>
+                    </div>
+                    <blockquote>“{review.text}”</blockquote>
+                    <div className="reviewer">
+                      {review.authorPhoto ? (
+                        <img className="reviewer-avatar" src={review.authorPhoto} alt="" width="36" height="36" loading="lazy" referrerPolicy="no-referrer" />
+                      ) : (
+                        <span className="reviewer-avatar" aria-hidden="true">{review.author.slice(0, 1)}</span>
+                      )}
+                      <div>
+                        <a href={review.authorUri || review.mapsUri} target="_blank" rel="noopener noreferrer"><b>{review.author}</b></a>
+                        <small>{review.relativeDate}{review.publishedAt ? ` · ${new Date(review.publishedAt).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}` : ''}</small>
+                      </div>
+                    </div>
+                  </article>
+                ))
+              : reviews.map((review) => (
+                  <article className="review" key={review.id || review.name} data-reveal>
+                    <div className="review-top">
+                      <Stars rating={review.rating} />
+                      <span className="review-source">{review.source}</span>
+                    </div>
+                    <blockquote>“{review.quote}”</blockquote>
+                    <div className="reviewer">
+                      <span className="reviewer-avatar" style={{ background: review.color }} aria-hidden="true">{review.initials}</span>
+                      <div><b>{review.name}</b><small>{review.country} · {review.date}</small></div>
+                      <span className="review-tour">{String(review.tour).replace(' Canyon', '')}</span>
+                    </div>
+                  </article>
+                ))}
           </div>
+          {rating.live ? (
+            <p className="review-attribution">
+              Ratings and reviews powered by <a href={rating.mapsUri} target="_blank" rel="noopener noreferrer">Google Maps</a>. Reviews are ordered by relevance.
+            </p>
+          ) : null}
         </div>
       </section>
 

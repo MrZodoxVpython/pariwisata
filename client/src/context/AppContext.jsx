@@ -15,6 +15,7 @@ const emptyContent = {
   faqs: [],
   policies: {},
   quiz: [],
+  google: null,
 };
 
 function readStored(key, fallback) {
@@ -219,6 +220,7 @@ export function useSite() {
       whatsapp: 'https://wa.me/6281339578001',
       instagram: 'https://www.instagram.com/canyoningbali/?hl=en',
       facebook: 'https://www.facebook.com/canyoningbali/',
+      tripadvisorUrl: 'https://www.tripadvisor.com/Attraction_Review-g294226-d17382865-Reviews-Canyoning_Bali-Bali.html',
     }
   );
 }
