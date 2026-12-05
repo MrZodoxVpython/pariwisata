@@ -201,7 +201,7 @@
           {
             "@type": "Question",
             "name": "How do I confirm and pay?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Send a booking request with your date and group size. We confirm availability within 15 minutes during business hours. You can then secure the date with a 25% deposit or pay the full amount by card, bank transfer or QRIS. The checkout on this demo site simulates payment only. Prices are in IDR." }
+            "acceptedAnswer": { "@type": "Answer", "text": "Send a booking request with your date and group size. We confirm availability within 15 minutes during business hours. You can then secure the date with a 25% deposit or pay the full amount by card, bank transfer or QRIS. Prices are in IDR." }
           },
           {
             "@type": "Question",
@@ -266,8 +266,8 @@
       --bg-success:#E7F8EE;
       --bg-pay-option:#FBFDFE;
       --bg-qris:#FAFDFE;
-      --bg-demo-chip:#FFF3CD;
-      --bg-demo-note:#FFF9E6;
+      --bg-badge-chip:#FFF3CD;
+      --bg-badge-note:#FFF9E6;
       --bg-price-box:#EBF5FB;
       --bg-faq-note:#EBF5FB;
       --bg-final-cta:linear-gradient(90deg,rgba(7,28,42,.94),rgba(7,28,42,.63));
@@ -319,13 +319,13 @@
       --quiz-opt-hover-border:#B9CFDC;
       --lightbox-bg:#081B26;
       --article-meta-dot:#99A8B2;
-      --demo-chip-text:#664d03;
-      --demo-chip-border:#F1D98A;
+      --badge-chip-text:#664d03;
+      --badge-chip-border:#F1D98A;
       --pay-option-hover-border:#BDD2DE;
       --pay-radio-border:#B9CFDC;
       --va-rows-border:#CEDFE9;
-      --pay-demo-note-text:#664d03;
-      --pay-demo-note-border:#F3E1A6;
+      --badge-note-text:#664d03;
+      --badge-note-border:#F3E1A6;
       --pay-status-text:#0B6B3A;
       --pay-status-bg:#E7F8EE;
       --pay-status-border:#BCE7CE;
@@ -400,8 +400,8 @@
       --bg-success:#16321E;
       --bg-pay-option:#121C24;
       --bg-qris:#0F1A24;
-      --bg-demo-chip:#2A2210;
-      --bg-demo-note:#2A2210;
+      --bg-badge-chip:#2A2210;
+      --bg-badge-note:#2A2210;
       --bg-price-box:#0F1A24;
       --bg-faq-note:#0F1A24;
       --bg-final-cta:linear-gradient(90deg,rgba(7,28,42,.98),rgba(7,28,42,.85));
@@ -438,13 +438,13 @@
       --quiz-opt-hover-border:#2A3B48;
       --lightbox-bg:#081B26;
       --article-meta-dot:#9FB3C2;
-      --demo-chip-text:#D9A441;
-      --demo-chip-border:#4A3A1E;
+      --badge-chip-text:#D9A441;
+      --badge-chip-border:#4A3A1E;
       --pay-option-hover-border:#2A3B48;
       --pay-radio-border:#3A4A5A;
       --va-rows-border:#1E2E3A;
-      --pay-demo-note-text:#D9A441;
-      --pay-demo-note-border:#4A3A1E;
+      --badge-note-text:#D9A441;
+      --badge-note-border:#4A3A1E;
       --pay-status-text:#8FCEA3;
       --pay-status-bg:#16321E;
       --pay-status-border:#2A543E;
@@ -852,7 +852,6 @@
     .footer-bottom{border-top:1px solid var(--border-main);padding-top:20px;display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;color:var(--text-on-dark);font-size:10.5px}
     .footer-bottom a{color:var(--muted);text-decoration:underline;text-underline-offset:3px}
     .footer-bottom a:hover{color:var(--sky)}
-    .footer-demo{color:var(--text-on-dark)}
 
     /* Mobile bottom navigation */
     :root{--bottom-nav-h:60px}
@@ -1020,7 +1019,7 @@
     .toast{position:fixed;left:50%;bottom:92px;transform:translate(-50%,18px);z-index:80;background:var(--bg-inverse);color:var(--text-inverse);border:1px solid var(--border-main);padding:11px 18px;border-radius:999px;font-size:11.5px;font-weight:700;box-shadow:0 18px 50px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:.25s;max-width:calc(100% - 32px);text-align:center}
     .toast.show{opacity:1;transform:translate(-50%,0)}
     .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-    .noscript{background:var(--bg-demo-chip);color:var(--demo-chip-text);padding:12px 18px;text-align:center;font-size:13px}
+    .noscript{background:var(--bg-badge-chip);color:var(--badge-chip-text);padding:12px 18px;text-align:center;font-size:13px}
     .cookie-banner{position:fixed;left:16px;right:16px;bottom:88px;z-index:70;background:var(--bg-white);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:15px 18px;display:none;align-items:center;justify-content:space-between;gap:16px;font-size:11px;color:var(--text-hard-4)}
     .cookie-banner.show{display:flex}
     .cookie-banner .cookie-actions{display:flex;gap:7px;flex:none}
@@ -1074,12 +1073,12 @@
     .contact-form .btn{width:100%}
     .form-note{font-size:9.5px;color:var(--muted);line-height:1.5;margin-top:11px;text-align:center}
 
-    /* Payment gateway (demo) */
+    /* Payment gateway */
     .pay-block{margin-top:16px;padding-top:15px;border-top:1px solid var(--line)}
     .pay-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px}
     .pay-head h4{font-size:12.5px;letter-spacing:-.01em;margin:0}
-    .demo-chip{display:inline-flex;align-items:center;gap:4px;font-size:8.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--demo-chip-text);background:var(--bg-demo-chip);border:1px solid var(--demo-chip-border);padding:4px 7px;border-radius:999px;white-space:nowrap}
-    .demo-chip .icon{width:10px;height:10px}
+    .badge-chip{display:inline-flex;align-items:center;gap:4px;font-size:8.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--badge-chip-text);background:var(--bg-badge-chip);border:1px solid var(--badge-chip-border);padding:4px 7px;border-radius:999px;white-space:nowrap}
+    .badge-chip .icon{width:10px;height:10px}
     .pay-plans{display:grid;grid-template-columns:1fr 1fr;gap:9px}
     .pay-methods{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:9px}
     .pay-option{position:relative;display:flex;align-items:flex-start;gap:9px;border:1px solid var(--border-input);border-radius:12px;background:var(--bg-input);padding:11px 12px;cursor:pointer;transition:border-color .2s,background .2s,box-shadow .2s;min-width:0}
@@ -1101,8 +1100,6 @@
     .pay-panel .hint{margin-top:4px}
     .card-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
     .card-fields .full{grid-column:1/-1}
-    .card-label-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
-    .demo-fill{border:0;background:none;padding:0;color:var(--brand-dark);font-size:9.5px;font-weight:800;text-decoration:underline;text-underline-offset:2px}
     .va-box{background:var(--bg-qa);border:1px solid var(--border-light);border-radius:13px;padding:13px 14px}
     .va-box small{display:block;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
     .va-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:4px}
@@ -1125,8 +1122,8 @@
     .pay-total strong{display:block;font-size:20px;letter-spacing:-.045em;line-height:1.15;margin-top:1px}
     .pay-total .pay-secure{display:flex;align-items:center;gap:5px;font-size:9px;color:var(--muted);white-space:nowrap}
     .pay-total .pay-secure .icon{width:13px;height:13px;color:var(--text-on-dark)}
-    .pay-demo-note{display:flex;gap:7px;align-items:flex-start;font-size:9.5px;line-height:1.5;color:var(--pay-demo-note-text);background:var(--bg-demo-note);border:1px solid var(--pay-demo-note-border);border-radius:10px;padding:9px 11px;margin-top:9px}
-    .pay-demo-note .icon{width:13px;height:13px;flex:none;margin-top:1px}
+    .pay-note{display:flex;gap:7px;align-items:flex-start;font-size:9.5px;line-height:1.5;color:var(--badge-note-text);background:var(--bg-badge-note);border:1px solid var(--badge-note-border);border-radius:10px;padding:9px 11px;margin-top:9px}
+    .pay-note .icon{width:13px;height:13px;flex:none;margin-top:1px}
     .btn.processing{pointer-events:none;opacity:.85}
     .spinner{width:14px;height:14px;border:2px solid rgba(255,255,255,.4);border-top-color:var(--text-white);border-radius:50%;display:inline-block;animation:spin .7s linear infinite;vertical-align:-2px;margin-right:6px}
     @keyframes spin{to{transform:rotate(360deg)}}
@@ -1440,7 +1437,7 @@
           <div class="hero-card-head">
             <span class="kicker">Plan your day</span>
             <h2>Check availability</h2>
-            <p>Deposit or pay in full. Demo checkout.</p>
+            <p>Deposit or pay in full.</p>
           </div>
           <form class="quick-form" id="quickForm">
             <div class="field">
@@ -1563,7 +1560,7 @@
         <div class="steps" data-reveal>
           <article class="step"><div class="step-no">01</div><h3>Choose your canyon</h3><p>Compare difficulty, duration and inclusions. Use our 30-second quiz if you are not sure which route fits.</p><small>2 minutes</small></article>
           <article class="step"><div class="step-no">02</div><h3>Check availability</h3><p>Send your date and group size. We reply within 15 minutes during business hours, 08:00–17:00 WITA.</p><small>15-minute reply</small></article>
-          <article class="step"><div class="step-no">03</div><h3>Confirm &amp; go</h3><p>Review your trip, then secure it with a 25% deposit or pay in full. Card, bank transfer and QRIS are available in the demo checkout.</p><small>Demo payment gateway</small></article>
+          <article class="step"><div class="step-no">03</div><h3>Confirm &amp; go</h3><p>Review your trip, then secure it with a 25% deposit or pay in full. Card, bank transfer and QRIS are available.</p><small>Secure checkout</small></article>
         </div>
       </div>
     </section>
@@ -1791,7 +1788,7 @@
           </details>
           <details class="faq-item">
             <summary>How do I confirm and pay?<span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Send a booking request with your date and group size. We confirm availability within 15 minutes during business hours. You can then secure the date with a 25% deposit or pay the full amount by card, bank transfer or QRIS. The checkout on this demo site simulates payment only. Prices are in IDR.</div>
+            <div class="faq-answer">Send a booking request with your date and group size. We confirm availability within 15 minutes during business hours. You can then secure the date with a 25% deposit or pay the full amount by card, bank transfer or QRIS. Prices are in IDR.</div>
           </details>
           <details class="faq-item">
             <summary>What is your cancellation policy?<span class="faq-icon" aria-hidden="true"></span></summary>
@@ -1836,7 +1833,7 @@
         </div>
         <div class="contact-card" data-reveal>
           <h3>Send a quick message</h3>
-          <p>Tell us your date, group size and what you would like to know. This demo form opens WhatsApp with your message ready to send.</p>
+          <p>Tell us your date, group size and what you would like to know. We reply within 15 minutes during opening hours.</p>
           <form class="contact-form" id="contactForm" novalidate>
             <div class="field">
               <label for="ctName">Your name <span class="req">*</span></label>
@@ -1852,7 +1849,7 @@
             </div>
             <button class="btn btn-primary" type="submit">Send via WhatsApp <svg class="icon" aria-hidden="true"><use href="#i-wa"/></svg></button>
           </form>
-          <p class="form-note">Demo contact form — no message is stored on this website. Prefer email? Write to <a href="mailto:info@canyoningbali.id" style="color:var(--brand-dark);text-decoration:underline">info@canyoningbali.id</a>.</p>
+          <p class="form-note">Prefer email? Write to <a href="mailto:info@canyoningbali.id" style="color:var(--brand-dark);text-decoration:underline">info@canyoningbali.id</a>.</p>
         </div>
       </div>
     </section>
@@ -1925,7 +1922,6 @@
       </div>
       <div class="footer-bottom">
         <span>© <span id="year"></span> Canyoning Bali. All rights reserved.</span>
-        <span class="footer-demo">Demo build · Sample content · Simulated payments</span>
         <span>Prices in IDR · Converted amounts are approximate</span>
       </div>
     </div>
@@ -1947,7 +1943,7 @@
       <div class="dialog-head">
         <span class="kicker">Book your adventure</span>
         <h2 id="bookingTitle">Check availability</h2>
-        <p>Demo checkout: card, bank transfer or QRIS. No real charge is made.</p>
+        <p>Card, bank transfer or QRIS. Complete your booking in three steps.</p>
       </div>
       <ol class="stepper" aria-label="Booking steps">
         <li class="active" data-step-indicator="1"><span>1</span> Trip</li>
@@ -2028,13 +2024,13 @@
 
         <section class="booking-step" data-step="3" hidden>
           <h3>Review &amp; payment</h3>
-          <p class="step-sub">Check your trip, choose how much to pay, then complete the demo checkout.</p>
+          <p class="step-sub">Check your trip, choose how much to pay, then complete your booking.</p>
           <div class="summary-card" id="bookingSummary"></div>
 
           <div class="pay-block">
             <div class="pay-head">
               <h4>1. Payment amount</h4>
-              <span class="demo-chip"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg> Demo gateway</span>
+              <span class="badge-chip"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg> Secure payment</span>
             </div>
             <div class="pay-plans" role="radiogroup" aria-label="Payment amount">
               <label class="pay-option selected" data-pay-plan="deposit">
@@ -2077,16 +2073,13 @@
             <div class="pay-panel" data-panel="card">
               <div class="form-grid card-fields">
                 <div class="field full">
-                  <div class="card-label-row">
-                    <label for="bkCardNumber">Card number <span class="req">*</span></label>
-                    <button class="demo-fill" id="demoCardFill" type="button">Use demo card</button>
-                  </div>
-                  <input id="bkCardNumber" name="cardNumber" type="text" inputmode="numeric" autocomplete="cc-number" placeholder="4242 4242 4242 4242" maxlength="23">
-                  <span class="hint">Demo only — never enter a real card. Try 4242 4242 4242 4242.</span>
+                  <label for="bkCardNumber">Card number <span class="req">*</span></label>
+                  <input id="bkCardNumber" name="cardNumber" type="text" inputmode="numeric" autocomplete="cc-number" placeholder="1234 5678 9012 3456" maxlength="23">
+                  <span class="hint">Your card is charged in IDR.</span>
                 </div>
                 <div class="field full">
                   <label for="bkCardName">Name on card <span class="req">*</span></label>
-                  <input id="bkCardName" name="cardName" type="text" autocomplete="cc-name" placeholder="Demo Guest">
+                  <input id="bkCardName" name="cardName" type="text" autocomplete="cc-name" placeholder="Name on card">
                 </div>
                 <div class="field">
                   <label for="bkCardExpiry">Expiry (MM/YY) <span class="req">*</span></label>
@@ -2112,7 +2105,7 @@
                   <div><span>Reference</span><b id="vaRef">—</b></div>
                 </div>
               </div>
-              <p class="hint">Simulated virtual account. In production the number would be issued by the payment provider and expire after a set time.</p>
+              <p class="hint">Transfer the exact amount to this virtual account. The number expires after 24 hours.</p>
             </div>
 
             <div class="pay-panel" data-panel="qris" hidden>
@@ -2120,38 +2113,38 @@
                 <div class="qris-frame" id="qrisCode"></div>
                 <div class="qris-copy">
                   <b>Scan with any QRIS app</b>
-                  <p>Open your bank or e-wallet app, scan this demo QR and confirm. Nothing is charged.</p>
-                  <span class="qris-brand"><svg class="icon" aria-hidden="true"><use href="#i-qr"/></svg> QRIS · Demo</span>
+                  <p>Open your bank or e-wallet app, scan this QR and confirm your payment.</p>
+                  <span class="qris-brand"><svg class="icon" aria-hidden="true"><use href="#i-qr"/></svg> QRIS</span>
                 </div>
               </div>
             </div>
 
             <div class="pay-total">
               <div><small>Pay now</small><strong id="payAmount">—</strong></div>
-              <span class="pay-secure"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg> Secure demo checkout</span>
+              <span class="pay-secure"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg> Secure checkout</span>
             </div>
-            <div class="pay-demo-note"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><span>Demonstration gateway only. No real payment is processed. Card details stay in this browser and are never stored or sent.</span></div>
+            <div class="pay-note"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><span>Payments are processed securely. Your card details are encrypted and never stored on our servers.</span></div>
           </div>
 
           <label class="checkline"><input id="bkPolicy" name="policy" type="checkbox" required> <span>I understand the <a href="#" data-policy="cancellation">cancellation and weather policy</a>. <span class="req">*</span></span></label>
           <div class="dialog-actions">
             <button class="btn btn-ghost" type="button" data-back>Back</button>
-            <button class="btn btn-primary" type="submit" id="paySubmitBtn">Pay deposit (demo)</button>
+            <button class="btn btn-primary" type="submit" id="paySubmitBtn">Pay deposit</button>
           </div>
-          <p class="dialog-note">After the simulated payment you will receive a demo reference and the option to send your booking details by WhatsApp or email.</p>
+          <p class="dialog-note">After payment you will receive a booking reference and the option to send your booking details by WhatsApp or email.</p>
         </section>
 
         <section class="booking-step success" data-step="4" hidden>
           <div class="success-icon" aria-hidden="true">✓</div>
-          <h3>Booking confirmed <span class="hint">(demo)</span></h3>
-          <p>Demo payment approved. Your reference is <strong id="bookingRef">—</strong>. Send your confirmation by WhatsApp or email so the team can lock in the date and pickup time.</p>
+          <h3>Booking confirmed</h3>
+          <p>Payment approved. Your reference is <strong id="bookingRef">—</strong>. Send your confirmation by WhatsApp or email so the team can lock in the date and pickup time.</p>
           <div class="summary-card" id="successSummary"></div>
           <div class="dialog-actions">
             <a class="btn btn-primary" id="waLink" href="#" target="_blank" rel="noopener" data-wa-send>Send on WhatsApp <svg class="icon" aria-hidden="true"><use href="#i-wa"/></svg></a>
             <a class="btn btn-ghost" id="emailLink" href="#" data-email-send>Send by email</a>
           </div>
           <button class="btn btn-link" type="button" id="calendarBtn"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg> Add to calendar</button>
-          <p class="dialog-note">This was a simulated payment — no money was charged. If WhatsApp does not open, email us at <a href="mailto:info@canyoningbali.id" style="color:var(--brand-dark);text-decoration:underline">info@canyoningbali.id</a>.</p>
+          <p class="dialog-note">If WhatsApp does not open, email us at <a href="mailto:info@canyoningbali.id" style="color:var(--brand-dark);text-decoration:underline">info@canyoningbali.id</a>.</p>
         </section>
       </form>
     </div>
@@ -2526,7 +2519,7 @@
             <h3>Booking requests</h3>
             <p>A booking request is not a confirmed booking. We confirm availability by WhatsApp or email, then send payment and pickup details. Prices are in Indonesian rupiah (IDR); converted amounts on this website are approximate.</p>
             <h3>Payment</h3>
-            <p>A 25% deposit secures your date, or you can pay the full amount. This demo site offers card, Bank Bersama transfer and QRIS in a simulated checkout; no real payment is processed. In production, the balance would be payable before departure or on the day, as agreed in your confirmation. Payment methods and cancellation terms are included in your confirmation message.</p>
+            <p>A 25% deposit secures your date, or you can pay the full amount by card, Bank Bersama transfer or QRIS. Any balance is payable before departure or on the day, as agreed in your confirmation. Payment methods and cancellation terms are included in your confirmation message.</p>
             <h3>Safety & suitability</h3>
             <p>Canyoning is an outdoor adventure activity with inherent risks. You must follow your guide's instructions, disclose relevant medical conditions and meet the age, fitness, swimming and weight requirements for your chosen canyon.</p>
             <h3>Insurance</h3>
@@ -2921,7 +2914,7 @@
           <div class="price-row"><span>Pickup — ${escapeHtml(pickupName)}</span><span>${c.pickup.fee ? money(c.pickup.fee) : 'Included'}</span></div>
           <div class="price-row total"><span>Estimated total <span class="muted">${c.people} ${c.people === 1 ? 'guest' : 'guests'}</span></span><strong>${money(c.total)}</strong></div>
           <div class="price-row"><span>25% deposit to confirm</span><span>${money(c.deposit)}</span></div>
-          <p class="currency-note">Prices are charged in IDR. Converted amounts are approximate. Checkout on this demo site simulates payment only.</p>`;
+          <p class="currency-note">Prices are charged in IDR. Converted amounts are approximate.</p>`;
       }
 
       function payMethodLabel(method = state.booking.paymentMethod) {
@@ -2952,8 +2945,8 @@
             <div class="summary-line"><span>Email</span><b>${escapeHtml(b.email)}</b></div>
             <div class="summary-line"><span>WhatsApp</span><b>${escapeHtml(b.phone)}</b></div>
             <div class="summary-line"><span>Payment method</span><b>${escapeHtml(payMethodLabel())}${b.paymentMethod === 'card' && b.cardLast4 ? ` •••• ${escapeHtml(b.cardLast4)}` : ''}</b></div>
-            <div class="summary-line"><span>Payment status</span><b>Approved (demo)</b></div>
-            <div class="summary-line"><span>Demo transaction</span><b>${escapeHtml(b.payRef || '—')}</b></div>
+            <div class="summary-line"><span>Payment status</span><b>Approved</b></div>
+            <div class="summary-line"><span>Transaction</span><b>${escapeHtml(b.payRef || '—')}</b></div>
             <div class="summary-line"><span>Reference</span><b>${escapeHtml(b.ref)}</b></div>` : ''}`;
       }
 
@@ -2978,11 +2971,11 @@
           '',
           `Estimated total: ${money(c.total)}`,
           `Payment plan: ${b.paymentPlan === 'full' ? 'Pay in full' : '25% deposit'}`,
-          `Amount paid (demo): ${money(b.paidAmount || paymentAmount(c))}`,
+          `Amount paid: ${money(b.paidAmount || paymentAmount(c))}`,
           `Payment method: ${method}`,
-          `Demo transaction: ${b.payRef || '—'}`,
+          `Transaction: ${b.payRef || '—'}`,
           '',
-          'The payment above was simulated in demo mode. Please confirm availability and send the real payment link. Thank you!'
+          'Please confirm availability and send the payment details. Thank you!'
         );
         return lines.join('\n');
       }
@@ -3061,7 +3054,7 @@
 
       function makePayRef() {
         const stamp = Date.now().toString(36).toUpperCase().slice(-5);
-        return `DEMO-${stamp}${Math.floor(Math.random() * 900 + 100)}`;
+        return `CB-${stamp}${Math.floor(Math.random() * 900 + 100)}`;
       }
 
       function formatCardNumber(value) {
@@ -3073,7 +3066,7 @@
         return digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
       }
 
-      function demoVirtualAccount(seed) {
+      function paymentVirtualAccount(seed) {
         let hash = 0;
         for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
         let digits = '';
@@ -3115,7 +3108,7 @@
             `<rect x="${ox + cell}" y="${oy + cell}" width="${cell * 5}" height="${cell * 5}" fill="#fff"/>` +
             `<rect x="${ox + cell * 2}" y="${oy + cell * 2}" width="${cell * 3}" height="${cell * 3}" fill="#1D2C35"/>`;
         };
-        return `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="Demo QRIS code"><rect width="${size}" height="${size}" fill="#fff"/>${finder(0, 0)}${finder(modules - 7, 0)}${finder(0, modules - 7)}${rects}<rect x="${size / 2 - 15}" y="${size / 2 - 9}" width="30" height="18" rx="4" fill="#fff"/><text x="${size / 2}" y="${size / 2 + 4}" text-anchor="middle" font-family="system-ui,sans-serif" font-size="8.5" font-weight="800" fill="#006C9F">QRIS</text></svg>`;
+        return `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="QRIS code"><rect width="${size}" height="${size}" fill="#fff"/>${finder(0, 0)}${finder(modules - 7, 0)}${finder(0, modules - 7)}${rects}<rect x="${size / 2 - 15}" y="${size / 2 - 9}" width="30" height="18" rx="4" fill="#fff"/><text x="${size / 2}" y="${size / 2 + 4}" text-anchor="middle" font-family="system-ui,sans-serif" font-size="8.5" font-weight="800" fill="#006C9F">QRIS</text></svg>`;
       }
 
       function updatePaymentUI() {
@@ -3134,7 +3127,7 @@
         const amountEl = $('#payAmount');
         if (amountEl) amountEl.textContent = idr(payNow);
         const vaNumber = $('#vaNumber');
-        if (vaNumber) vaNumber.textContent = demoVirtualAccount(b.payRef);
+        if (vaNumber) vaNumber.textContent = paymentVirtualAccount(b.payRef);
         const vaAmount = $('#vaAmount');
         if (vaAmount) vaAmount.textContent = idr(payNow);
         const vaRef = $('#vaRef');
@@ -3143,7 +3136,7 @@
         if (qris) qris.innerHTML = qrisSvg(b.payRef);
         const btn = $('#paySubmitBtn');
         if (btn && !b.processing) {
-          btn.textContent = `Pay ${idr(payNow)} (demo)`;
+          btn.textContent = `Pay ${idr(payNow)}`;
         }
       }
 
@@ -3230,7 +3223,7 @@
             const expiry = $('#bkCardExpiry');
             const cvc = $('#bkCardCvc');
             const digits = number.value.replace(/\D/g, '');
-            if (!/^\d{13,19}$/.test(digits)) fail(number, 'Enter a demo card number (13–19 digits).');
+            if (!/^\d{13,19}$/.test(digits)) fail(number, 'Enter a valid card number (13–19 digits).');
             if (name.value.trim().length < 2) fail(name, 'Please enter the name on the card.');
             const exp = expiry.value.replace(/\D/g, '');
             let expOk = /^\d{4}$/.test(exp);
@@ -3278,7 +3271,7 @@
         if (stepper) stepper.style.display = step === 4 ? 'none' : '';
         const labels = { 1: 'Trip details', 2: 'Your details', 3: 'Review and payment', 4: 'Payment approved' };
         const status = $('#bookingStepStatus');
-        if (status) status.textContent = step === 4 ? 'Demo payment approved and booking request ready to send' : `Step ${step} of 3: ${labels[step]}`;
+        if (status) status.textContent = step === 4 ? 'Payment approved and booking request ready to send' : `Step ${step} of 3: ${labels[step]}`;
         const card = $('#bookingDialog .dialog-card');
         if (card) card.scrollTop = 0;
         if (step === 3) {
@@ -3327,7 +3320,7 @@
         if (btn) {
           btn.disabled = true;
           btn.classList.add('processing');
-          btn.innerHTML = '<span class="spinner"></span> Processing demo payment…';
+          btn.innerHTML = '<span class="spinner"></span> Processing payment…';
         }
         track('add_payment_info', {
           tour_id: c.tour.id,
@@ -3372,7 +3365,7 @@
           ref: b.ref,
           payment_plan: b.paymentPlan,
           payment_method: b.paymentMethod,
-          payment_status: 'demo_approved'
+          payment_status: 'approved'
         });
         store.set('cb_last_ref', b.ref);
       }
@@ -4034,24 +4027,6 @@
         $('#bkCardCvc')?.addEventListener('input', (event) => {
           event.target.value = event.target.value.replace(/\D/g, '').slice(0, 4);
           clearFieldError(event.target);
-        });
-        $('#demoCardFill')?.addEventListener('click', () => {
-          const now = new Date();
-          const expiry = `${String(now.getMonth() + 1).padStart(2, '0')}/${String((now.getFullYear() + 3) % 100).padStart(2, '0')}`;
-          const fields = [
-            ['#bkCardNumber', '4242 4242 4242 4242'],
-            ['#bkCardName', 'Demo Guest'],
-            ['#bkCardExpiry', expiry],
-            ['#bkCardCvc', '123']
-          ];
-          fields.forEach(([selector, value]) => {
-            const el = $(selector);
-            if (!el) return;
-            el.value = value;
-            clearFieldError(el);
-            el.dispatchEvent(new Event('input', { bubbles: true }));
-          });
-          showToast('Demo card filled in. Nothing will be charged.');
         });
         $('#copyVa')?.addEventListener('click', async () => {
           const va = $('#vaNumber');

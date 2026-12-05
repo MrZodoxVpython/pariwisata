@@ -3,6 +3,7 @@ import { useApp, useSite } from '../context/AppContext';
 import { localizeTour, localizeFaq, localizeArticle, localizeGuide } from '../lib/content-i18n';
 import { useRating, formatRating } from '../lib/useRating';
 import Icon from '../components/Icon';
+import ContactForm from '../components/ContactForm';
 import {
   articleDate,
   articleExcerpt,
@@ -51,7 +52,7 @@ const FAQ_FALLBACK = [
   ['What is included in the price?', 'Prices include a local guide, canyoning equipment, safety briefing, lunch and drinking water. Most tours include edited photos and pickup from Ubud. Check each canyon for exact inclusions.'],
   ['Do you offer hotel pickup?', 'Yes. Pickup is available from Ubud and selected areas of South Bali. Pickup outside Ubud may carry a surcharge. Confirm your area when booking and we will send the exact pickup time.'],
   ['What should I bring and wear?', 'Bring swimwear, quick-dry clothes, water shoes or trainers, sunscreen, a towel and a change of clothes. We provide the canyoning harness, helmet and wetsuit.'],
-  ['How do I confirm and pay?', 'Send a booking request with your date and group size. We confirm availability within 15 minutes during business hours. You can then secure the date with a 25% deposit or pay the full amount by card, bank transfer or QRIS. The checkout on this demo site simulates payment only. Prices are in IDR.'],
+  ['How do I confirm and pay?', 'Send a booking request with your date and group size. We confirm availability within 15 minutes during business hours. You can then secure the date with a 25% deposit or pay the full amount by card, bank transfer or QRIS. Prices are in IDR.'],
   ['What is your cancellation policy?', 'Free cancellation up to 48 hours before departure. Cancellations within 24–48 hours may incur a 50% charge. No-shows are charged in full. Weather cancellations are rescheduled or refunded. Read the full cancellation policy.'],
   ['Can I book a private group?', 'Yes. Private groups are available on all canyons, subject to availability. Contact us on WhatsApp with your preferred date and group size for a private quote.'],
 ];
@@ -217,15 +218,6 @@ export default function Home() {
     }, 5000);
     return () => clearInterval(timer);
   }, []);
-
-  const onSubmitContact = (event) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const message = `Name: ${data.get('name')}\nEmail: ${data.get('email')}\n\n${data.get('message')}`;
-    const href = `https://wa.me/${site.phoneHref}?text=${encodeURIComponent(message)}`;
-    window.open(href, '_blank', 'noopener');
-  };
 
   return (
     <>
@@ -458,7 +450,7 @@ export default function Home() {
           <div className="steps" data-reveal>
             <article className="step"><div className="step-no">01</div><h3>Choose your canyon</h3><p>Compare difficulty, duration and inclusions. Use our 30-second quiz if you are not sure which route fits.</p><small>2 minutes</small></article>
             <article className="step"><div className="step-no">02</div><h3>Check availability</h3><p>Send your date and group size. We reply within 15 minutes during business hours, 08:00–17:00 WITA.</p><small>15-minute reply</small></article>
-            <article className="step"><div className="step-no">03</div><h3>Confirm &amp; go</h3><p>Review your trip, then secure it with a 25% deposit or pay in full. Card, bank transfer and QRIS are available in the demo checkout.</p><small>Demo payment gateway</small></article>
+            <article className="step"><div className="step-no">03</div><h3>Confirm &amp; go</h3><p>Review your trip, then secure it with a 25% deposit or pay in full. Card, bank transfer and QRIS are available.</p><small>Secure checkout</small></article>
           </div>
         </div>
       </section>
@@ -754,23 +746,8 @@ export default function Home() {
           </div>
           <div className="contact-card" data-reveal>
             <h3>Send a quick message</h3>
-            <p>Tell us your date, group size and what you would like to know. This demo form opens WhatsApp with your message ready to send.</p>
-            <form className="contact-form" id="contactForm" noValidate onSubmit={onSubmitContact}>
-              <div className="field">
-                <label htmlFor="ctName">Your name <span className="req">*</span></label>
-                <input id="ctName" name="name" type="text" autoComplete="name" placeholder="Full name" required />
-              </div>
-              <div className="field">
-                <label htmlFor="ctEmail">Email <span className="req">*</span></label>
-                <input id="ctEmail" name="email" type="email" autoComplete="email" placeholder="you@example.com" required />
-              </div>
-              <div className="field">
-                <label htmlFor="ctMessage">Message <span className="req">*</span></label>
-                <textarea id="ctMessage" name="message" placeholder="Hi, we are 2 adults looking at Egar Canyon around..." required />
-              </div>
-              <button className="btn btn-primary" type="submit">Send via WhatsApp <Icon name="wa" /></button>
-            </form>
-            <p className="form-note">Demo contact form — no message is stored on this website. Prefer email? Write to <a href={`mailto:${site.email}`} style={{ color: 'var(--brand-dark)', textDecoration: 'underline' }}>{site.email}</a>.</p>
+            <p>Tell us your date, group size and what you would like to know. We reply within 15 minutes during opening hours.</p>
+            <ContactForm idPrefix="ct" />
           </div>
         </div>
       </section>

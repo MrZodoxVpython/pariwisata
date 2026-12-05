@@ -160,7 +160,7 @@ export const ID_CONTENT = {
     },
     'How do I confirm and pay?': {
       q: 'Bagaimana cara mengonfirmasi dan membayar?',
-      a: 'Kirim permintaan pemesanan dengan tanggal dan jumlah peserta. Kami mengonfirmasi ketersediaan dalam 15 menit pada jam kerja. Anda kemudian dapat mengunci tanggal dengan deposit 25% atau membayar penuh dengan kartu, transfer bank atau QRIS. Checkout di situs demo ini hanya mensimulasikan pembayaran. Harga dalam IDR.',
+      a: 'Kirim permintaan pemesanan dengan tanggal dan jumlah peserta. Kami mengonfirmasi ketersediaan dalam 15 menit pada jam kerja. Anda kemudian dapat mengunci tanggal dengan deposit 25% atau membayar penuh dengan kartu, transfer bank atau QRIS. Harga dalam IDR.',
     },
     'What is your cancellation policy?': {
       q: 'Bagaimana kebijakan pembatalan Anda?',

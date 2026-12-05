@@ -91,7 +91,6 @@ export default function Footer() {
         </div>
         <div className="footer-bottom">
           <span>© <span>{new Date().getFullYear()}</span> Canyoning Bali. All rights reserved.</span>
-          <span className="footer-demo">Demo build · Sample content · Simulated payments</span>
           <span>Prices in IDR · Converted amounts are approximate</span>
         </div>
       </div>

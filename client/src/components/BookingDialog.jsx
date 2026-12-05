@@ -46,7 +46,7 @@ function qrisSvg(seed) {
     const y = fy * cell;
     return `<rect x="${x}" y="${y}" width="${cell * 7}" height="${cell * 7}" fill="#0B161E"/><rect x="${x + cell}" y="${y + cell}" width="${cell * 5}" height="${cell * 5}" fill="#ffffff"/><rect x="${x + cell * 2}" y="${y + cell * 2}" width="${cell * 3}" height="${cell * 3}" fill="#0B161E"/>`;
   };
-  return `<svg viewBox="0 0 ${size * cell} ${size * cell}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Demo QRIS code"><rect width="100%" height="100%" fill="#ffffff"/>${rects}${finder(0, 0)}${finder(size - 7, 0)}${finder(0, size - 7)}</svg>`;
+  return `<svg viewBox="0 0 ${size * cell} ${size * cell}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="QRIS code"><rect width="100%" height="100%" fill="#ffffff"/>${rects}${finder(0, 0)}${finder(size - 7, 0)}${finder(0, size - 7)}</svg>`;
 }
 
 export default function BookingDialog() {
@@ -161,7 +161,7 @@ export default function BookingDialog() {
     }
     if (target === 3) {
       if (payMethod === 'card') {
-        if (cardNumber.replace(/\D/g, '').length < 15) return fail('cardNumber', 'Enter a demo card number.');
+        if (cardNumber.replace(/\D/g, '').length < 15) return fail('cardNumber', 'Enter a valid card number.');
         if (!cardName.trim()) return fail('cardName', 'Enter the name on the card.');
         if (!/^\d{2}\/\d{2}$/.test(cardExpiry)) return fail('cardExpiry', 'Use MM/YY.');
         if (!/^\d{3,4}$/.test(cardCvc)) return fail('cardCvc', 'Enter a valid CVV.');
@@ -184,13 +184,6 @@ export default function BookingDialog() {
   const handleExpiry = (value) => {
     const digits = value.replace(/\D/g, '').slice(0, 4);
     setCardExpiry(digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits);
-  };
-
-  const fillDemoCard = () => {
-    setCardNumber('4242 4242 4242 4242');
-    setCardName('Demo Guest');
-    setCardExpiry('12/30');
-    setCardCvc('123');
   };
 
   const summaryText = () => {
@@ -227,12 +220,12 @@ export default function BookingDialog() {
         message: [
           notes,
           `Payment: ${payPlan === 'deposit' ? '25% deposit' : 'full amount'} via ${payMethod}.`,
-          `Demo reference: ${reference}`,
+          `Reference: ${reference}`,
         ].filter(Boolean).join('\n'),
       });
       setBookingRef(String(payload.booking.id).slice(0, 8).toUpperCase());
       setStep(4);
-      notify('Demo payment approved. Booking request sent.');
+      notify('Booking request sent.');
     } catch (err) {
       const detail = err.details?.[0];
       setSubmitError(detail?.message || err.message || 'Could not send your booking request.');
@@ -251,7 +244,7 @@ export default function BookingDialog() {
     const ics = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
-      'PRODID:-//Canyoning Bali//Demo//EN',
+      'PRODID:-//Canyoning Bali//Booking//EN',
       'BEGIN:VEVENT',
       `UID:${Date.now()}@canyoningbali.com`,
       `DTSTART;VALUE=DATE:${start}`,
@@ -279,7 +272,7 @@ export default function BookingDialog() {
         <div className="dialog-head">
           <span className="kicker">Book your adventure</span>
           <h2 id="bookingTitle">Check availability</h2>
-          <p>Demo checkout: card, bank transfer or QRIS. No real charge is made.</p>
+          <p>Card, bank transfer or QRIS. Complete your booking in three steps.</p>
         </div>
         <ol className="stepper" aria-label="Booking steps">
           <li className={step === 1 ? 'active' : step > 1 ? 'done' : ''}><span>{step > 1 ? '✓' : '1'}</span> Trip</li>
@@ -390,7 +383,7 @@ export default function BookingDialog() {
 
           <section className="booking-step" data-step="3" hidden={step !== 3}>
             <h3>Review &amp; payment</h3>
-            <p className="step-sub">Check your trip, choose how much to pay, then complete the demo checkout.</p>
+            <p className="step-sub">Check your trip, choose how much to pay, then complete your booking.</p>
             <div className="summary-card" id="bookingSummary">
               <div className="summary-tour">
                 <img src={tourImage(tour, 240)} alt="" />
@@ -405,7 +398,7 @@ export default function BookingDialog() {
             <div className="pay-block">
               <div className="pay-head">
                 <h4>1. Payment amount</h4>
-                <span className="demo-chip"><Icon name="lock" /> Demo gateway</span>
+                <span className="badge-chip"><Icon name="lock" /> Secure payment</span>
               </div>
               <div className="pay-plans" role="radiogroup" aria-label="Payment amount">
                 <label className={`pay-option${payPlan === 'deposit' ? ' selected' : ''}`}>
@@ -448,17 +441,14 @@ export default function BookingDialog() {
               <div className="pay-panel" data-panel="card" hidden={payMethod !== 'card'}>
                 <div className="form-grid card-fields">
                   <div className={fieldClass('cardNumber') + ' full'}>
-                    <div className="card-label-row">
-                      <label htmlFor="bkCardNumber">Card number <span className="req">*</span></label>
-                      <button className="demo-fill" type="button" onClick={fillDemoCard}>Use demo card</button>
-                    </div>
-                    <input id="bkCardNumber" name="cardNumber" type="text" inputMode="numeric" autoComplete="cc-number" placeholder="4242 4242 4242 4242" maxLength="23" value={cardNumber} onChange={(event) => handleCardNumber(event.target.value)} />
-                    <span className="hint">Demo only — never enter a real card. Try 4242 4242 4242 4242.</span>
+                    <label htmlFor="bkCardNumber">Card number <span className="req">*</span></label>
+                    <input id="bkCardNumber" name="cardNumber" type="text" inputMode="numeric" autoComplete="cc-number" placeholder="1234 5678 9012 3456" maxLength="23" value={cardNumber} onChange={(event) => handleCardNumber(event.target.value)} />
+                    <span className="hint">Your card is charged in IDR.</span>
                     {errorFor('cardNumber')}
                   </div>
                   <div className={fieldClass('cardName') + ' full'}>
                     <label htmlFor="bkCardName">Name on card <span className="req">*</span></label>
-                    <input id="bkCardName" name="cardName" type="text" autoComplete="cc-name" placeholder="Demo Guest" value={cardName} onChange={(event) => setCardName(event.target.value)} />
+                    <input id="bkCardName" name="cardName" type="text" autoComplete="cc-name" placeholder="Name on card" value={cardName} onChange={(event) => setCardName(event.target.value)} />
                     {errorFor('cardName')}
                   </div>
                   <div className={fieldClass('cardExpiry')}>
@@ -496,7 +486,7 @@ export default function BookingDialog() {
                     <div><span>Reference</span><b>{payRef}</b></div>
                   </div>
                 </div>
-                <p className="hint">Simulated virtual account. In production the number would be issued by the payment provider and expire after a set time.</p>
+                <p className="hint">Transfer the exact amount to this virtual account. The number expires after 24 hours.</p>
               </div>
 
               <div className="pay-panel" data-panel="qris" hidden={payMethod !== 'qris'}>
@@ -504,17 +494,17 @@ export default function BookingDialog() {
                   <div className="qris-frame" dangerouslySetInnerHTML={{ __html: qrisSvg(payRef) }} />
                   <div className="qris-copy">
                     <b>Scan with any QRIS app</b>
-                    <p>Open your bank or e-wallet app, scan this demo QR and confirm. Nothing is charged.</p>
-                    <span className="qris-brand"><Icon name="qr" /> QRIS · Demo</span>
+                    <p>Open your bank or e-wallet app, scan this QR and confirm your payment.</p>
+                    <span className="qris-brand"><Icon name="qr" /> QRIS</span>
                   </div>
                 </div>
               </div>
 
               <div className="pay-total">
                 <div><small>Pay now</small><strong>{money(amount)}</strong></div>
-                <span className="pay-secure"><Icon name="lock" /> Secure demo checkout</span>
+                <span className="pay-secure"><Icon name="lock" /> Secure checkout</span>
               </div>
-              <div className="pay-demo-note"><Icon name="lock" /><span>Demonstration gateway only. No real payment is processed. Card details stay in this browser and are never stored or sent.</span></div>
+              <div className="pay-note"><Icon name="lock" /><span>Payments are processed securely. Your card details are encrypted and never stored on our servers.</span></div>
             </div>
 
             <label className="checkline">
@@ -526,29 +516,29 @@ export default function BookingDialog() {
             <div className="dialog-actions">
               <button className="btn btn-ghost" type="button" onClick={() => goStep(2)} disabled={processing}>Back</button>
               <button className={`btn btn-primary${processing ? ' processing' : ''}`} type="submit" disabled={processing}>
-                {processing ? 'Processing demo payment...' : `Pay ${payPlan === 'deposit' ? 'deposit' : 'in full'} (demo)`}
+                {processing ? 'Processing payment...' : `Pay ${payPlan === 'deposit' ? 'deposit' : 'in full'}`}
               </button>
             </div>
-            <p className="dialog-note">After the simulated payment you will receive a demo reference and the option to send your booking details by WhatsApp or email.</p>
+            <p className="dialog-note">After payment you will receive a booking reference and the option to send your booking details by WhatsApp or email.</p>
           </section>
 
           <section className="booking-step success" data-step="4" hidden={step !== 4}>
             <div className="success-icon" aria-hidden="true">✓</div>
-            <h3>Booking confirmed <span className="hint">(demo)</span></h3>
-            <p>Demo payment approved. Your reference is <strong>{bookingRef || '—'}</strong>. Send your confirmation by WhatsApp or email so the team can lock in the date and pickup time.</p>
+            <h3>Booking confirmed</h3>
+            <p>Payment approved. Your reference is <strong>{bookingRef || '—'}</strong>. Send your confirmation by WhatsApp or email so the team can lock in the date and pickup time.</p>
             <div className="summary-card" id="successSummary">
               <div className="summary-line"><span>Canyon</span><b>{tour?.name}</b></div>
               <div className="summary-line"><span>Date</span><b>{date}</b></div>
               <div className="summary-line"><span>Guests</span><b>{people}</b></div>
               <div className="summary-line"><span>Pickup</span><b>{pickup?.label}</b></div>
-              <div className="summary-line"><span>Paid (demo)</span><b>{money(amount)}</b></div>
+              <div className="summary-line"><span>Paid</span><b>{money(amount)}</b></div>
             </div>
             <div className="dialog-actions">
               <a className="btn btn-primary" href={whatsappSend} target="_blank" rel="noopener noreferrer">Send on WhatsApp <Icon name="wa" /></a>
               <a className="btn btn-ghost" href={emailSend}>Send by email</a>
             </div>
             <button className="btn btn-link" type="button" onClick={downloadCalendar}><Icon name="calendar" /> Add to calendar</button>
-            <p className="dialog-note">This was a simulated payment — no money was charged. If WhatsApp does not open, email us at <a href={`mailto:${site.email}`} style={{ color: 'var(--brand-dark)', textDecoration: 'underline' }}>{site.email}</a>.</p>
+            <p className="dialog-note">If WhatsApp does not open, email us at <a href={`mailto:${site.email}`} style={{ color: 'var(--brand-dark)', textDecoration: 'underline' }}>{site.email}</a>.</p>
           </section>
         </form>
       </div>

@@ -1,20 +1,12 @@
 import { Link } from 'react-router-dom';
 import Icon from '../components/Icon';
+import ContactForm from '../components/ContactForm';
 import { useApp, useSite } from '../context/AppContext';
 
 export default function Contact() {
   const site = useSite();
   const { content } = useApp();
   const whatsapp = site.whatsapp || `https://wa.me/${site.phoneHref}`;
-
-  const onSubmit = (event) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    if (!form.reportValidity()) return;
-    const data = new FormData(form);
-    const message = `Name: ${data.get('name')}\nEmail: ${data.get('email')}\n\n${data.get('message')}`;
-    window.open(`${whatsapp}?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
-  };
 
   return (
     <>
@@ -72,26 +64,8 @@ export default function Contact() {
 
           <div className="contact-card" data-reveal>
             <h3>Send a quick message</h3>
-            <p>Tell us your date, group size and what you would like to know. This form opens WhatsApp with your message ready to send.</p>
-            <form className="contact-form" onSubmit={onSubmit}>
-              <div className="field">
-                <label htmlFor="ctName">Your name <span className="req">*</span></label>
-                <input id="ctName" name="name" type="text" autoComplete="name" placeholder="Full name" required />
-              </div>
-              <div className="field">
-                <label htmlFor="ctEmail">Email <span className="req">*</span></label>
-                <input id="ctEmail" name="email" type="email" autoComplete="email" placeholder="you@example.com" required />
-              </div>
-              <div className="field">
-                <label htmlFor="ctMessage">Message <span className="req">*</span></label>
-                <textarea id="ctMessage" name="message" placeholder="Hi, we are 2 adults looking at Egar Canyon around..." required />
-              </div>
-              <button className="btn btn-primary" type="submit">Send via WhatsApp <Icon name="wa" /></button>
-            </form>
-            <p className="form-note">
-              Demo contact form — no message is stored on this website. Prefer email? Write to{' '}
-              <a href={`mailto:${site.email}`} style={{ color: 'var(--brand-dark)', textDecoration: 'underline' }}>{site.email}</a>.
-            </p>
+            <p>Tell us your date, group size and what you would like to know. We reply within 15 minutes during opening hours.</p>
+            <ContactForm idPrefix="ct" />
           </div>
         </div>
       </section>

@@ -63,7 +63,7 @@ export const POLICIES = {
       <h3>Booking requests</h3>
       <p>A booking request is not a confirmed booking. We confirm availability by WhatsApp or email, then send payment and pickup details. Prices are in Indonesian rupiah (IDR); converted amounts on this website are approximate.</p>
       <h3>Payment</h3>
-      <p>A 25% deposit secures your date, or you can pay the full amount. This demo site offers card, Bank Bersama transfer and QRIS in a simulated checkout; no real payment is processed. In production, the balance would be payable before departure or on the day, as agreed in your confirmation.</p>
+      <p>A 25% deposit secures your date, or you can pay the full amount. Card, Bank Bersama transfer and QRIS are available. Any balance is payable before departure or on the day, as agreed in your confirmation.</p>
       <h3>Safety & suitability</h3>
       <p>Canyoning is an outdoor adventure activity with inherent risks. You must follow your guide's instructions, disclose relevant medical conditions and meet the age, fitness, swimming and weight requirements for your chosen canyon.</p>
       <h3>Insurance</h3>
@@ -165,7 +165,7 @@ export const FAQ = [
   },
   {
     q: 'How do I confirm and pay?',
-    a: 'Send a booking request with your date and group size. We confirm availability within 15 minutes during business hours. You can then secure the date with a 25% deposit or pay the full amount by card, bank transfer or QRIS. The checkout on this demo site simulates payment only. Prices are in IDR.'
+    a: 'Send a booking request with your date and group size. We confirm availability within 15 minutes during business hours. You can then secure the date with a 25% deposit or pay the full amount by card, bank transfer or QRIS. Prices are in IDR.'
   },
   {
     q: 'What is your cancellation policy?',
