@@ -59,7 +59,7 @@ export default function Footer() {
               <a href={whatsappHref} target="_blank" rel="noopener noreferrer"><Icon name="wa" /><span>WhatsApp: <span>{site.phone}</span></span></a>
               <a href={`mailto:${site.email}`}><Icon name="mail" /><span>{site.email}</span></a>
               <a href={`tel:+${site.phoneHref}`}><Icon name="phone" /><span>{site.phone}</span></a>
-              <a href="https://maps.google.com/?q=Pupuan+Tabanan+Bali" target="_blank" rel="noopener noreferrer"><Icon name="pin" /><span>{site.address}</span></a>
+              <a href="https://maps.google.com/?q=Jl.+Raya+Bedugul+-+Singaraja,+Gitgit,+Sukasada,+Buleleng,+Bali+81161" target="_blank" rel="noopener noreferrer"><Icon name="pin" /><span>{site.address}</span></a>
               <span><Icon name="clock" /><span>{site.hours}</span></span>
             </div>
           </div>

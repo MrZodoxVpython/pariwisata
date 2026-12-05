@@ -216,7 +216,7 @@ export function useSite() {
       phone: '+62 813 3957 8001',
       phoneHref: '6281339578001',
       email: 'hello@canyoningbali.com',
-      address: 'Pupuan, Tabanan, North Bali',
+      address: 'Jl. Raya Bedugul - Singaraja, Gitgit, Kec. Sukasada, Kabupaten Buleleng, Bali 81161',
       hours: '07:00–20:00 WITA, every day',
       whatsapp: 'https://wa.me/6281339578001',
       instagram: 'https://www.instagram.com/canyoningbali/?hl=en',

@@ -90,7 +90,7 @@ async function seed() {
         SITE.phone,
         '6281339578001',
         SITE.email,
-        'Pupuan, Tabanan, North Bali',
+        'Jl. Raya Bedugul - Singaraja, Gitgit, Kec. Sukasada, Kabupaten Buleleng, Bali 81161',
         '07:00–20:00 WITA, every day',
         'https://instagram.com/canyoningbali',
         'https://facebook.com/canyoningbali',

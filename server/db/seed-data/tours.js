@@ -21,7 +21,7 @@ export const TOURS = [
     bestFor: 'First-timers, couples & families with teens',
     long: 'Egar is our signature beginner canyon: a gentle introduction with just enough adrenaline. Expect short rappels, fun natural slides and plenty of time to enjoy the jungle.',
     itinerary: [
-      { time: '07:00', title: 'Pickup from Ubud', text: 'Meet your guide and drive to the Egar basecamp in Tabanan.' },
+      { time: '07:00', title: 'Pickup from Ubud', text: 'Meet your guide and drive to the Egar basecamp in Gitgit, Buleleng.' },
       { time: '08:30', title: 'Safety briefing & gear', text: 'Fit your harness, helmet and wetsuit.' },
       { time: '09:30', title: 'Into the canyon', text: 'Rappels, natural slides and short swims through lush jungle.' },
       { time: '12:30', title: 'Jungle lunch', text: 'Fresh local lunch and time to relax by the water.' },
@@ -31,7 +31,7 @@ export const TOURS = [
     exclusions: ['Travel insurance', 'Personal expenses', 'Pickup outside Ubud (surcharge)'],
     requirements: ['Basic fitness', 'Comfortable in water', 'Minimum age 8', 'Maximum weight 120 kg'],
     bring: ['Swimwear', 'Quick-dry clothes', 'Water shoes or trainers', 'Sunscreen', 'Towel', 'Change of clothes'],
-    meeting: 'Egar basecamp, Pupuan, Tabanan',
+    meeting: 'Egar basecamp, Gitgit, Sukasada, Buleleng',
     cancellation: 'Free cancellation up to 48 hours before departure. If we cancel for weather or water levels, you can reschedule or receive a full refund.'
   },
   {

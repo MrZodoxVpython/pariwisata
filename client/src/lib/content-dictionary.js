@@ -23,7 +23,7 @@ export const ID_CONTENT = {
       level: 'Pemula',
       badge: 'Paling populer',
       bestFor: 'Pemula, pasangan & keluarga dengan remaja',
-      meeting: 'Basecamp Egar, Pupuan, Tabanan',
+      meeting: 'Basecamp Egar, Gitgit, Sukasada, Buleleng',
       cancellation: 'Pembatalan gratis hingga 48 jam sebelum keberangkatan. Jika kami membatalkan karena cuaca atau debit air, Anda dapat menjadwalkan ulang atau menerima pengembalian dana penuh.',
       inclusions: [
         'Pemandu canyon lokal',
@@ -37,7 +37,7 @@ export const ID_CONTENT = {
       requirements: ['Kebugaran dasar', 'Nyaman di air', 'Usia minimum 8 tahun', 'Berat maksimum 120 kg'],
       bring: ['Pakaian renang', 'Pakaian cepat kering', 'Sepatu air atau sepatu olahraga', 'Tabir surya', 'Handuk', 'Pakaian ganti'],
       itinerary: [
-        { title: 'Antar-jemput dari Ubud', text: 'Bertemu pemandu dan berkendara ke basecamp Egar di Tabanan.' },
+        { title: 'Antar-jemput dari Ubud', text: 'Bertemu pemandu dan berkendara ke basecamp Egar di Gitgit, Buleleng.' },
         { title: 'Pengarahan keselamatan & perlengkapan', text: 'Pasang harness, helm dan wetsuit Anda.' },
         { title: 'Masuk ke canyon', text: 'Rappel, slide alami dan renang singkat melewati hutan lebat.' },
         { title: 'Makan siang di hutan', text: 'Makan siang lokal segar dan waktu bersantai di tepi air.' },
