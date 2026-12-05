@@ -3,6 +3,7 @@ import Dialog from './Dialog';
 import Icon from './Icon';
 import { useApp, useSite } from '../context/AppContext';
 import { formatMoney, photoUrl } from '../lib/format';
+import { localizeTour } from '../lib/content-i18n';
 
 const TOUR_VIDEO_ID = 'wmbrnuGDoWg';
 const SLIDE_MS = 4500;
@@ -13,9 +14,10 @@ const prefersReducedMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export default function TourDialog() {
-  const { tourDetailId, closeTourDetail, content, currency, openBooking } = useApp();
+  const { tourDetailId, closeTourDetail, content, currency, language, openBooking } = useApp();
   const site = useSite();
-  const tour = content.tours.find((item) => item.id === tourDetailId);
+  const found = content.tours.find((item) => item.id === tourDetailId);
+  const tour = found ? localizeTour(found, language) : null;
   const open = Boolean(tourDetailId && tour);
   const [slideIndex, setSlideIndex] = useState(0);
 

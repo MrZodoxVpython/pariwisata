@@ -30,15 +30,19 @@ export function asArray(value) {
   return [];
 }
 
+// Normalises a value for a json/jsonb column. The result is always a JSON
+// string: node-postgres renders JS arrays as Postgres array literals, which
+// jsonb rejects with "invalid input syntax for type json".
 export function asJson(value, fallback = []) {
   if (typeof value === 'string') {
     try {
-      return JSON.parse(value);
+      return JSON.stringify(JSON.parse(value));
     } catch (error) {
-      return fallback;
+      return JSON.stringify(fallback);
     }
   }
-  return value ?? fallback;
+  if (value === undefined || value === null) return JSON.stringify(fallback);
+  return JSON.stringify(value);
 }
 
 export function slugify(value, fallback = 'item') {
@@ -69,4 +73,29 @@ export function updateSql(table, idColumn, id, data) {
     text: `update public.${table} set ${assignments.join(', ')} where ${idColumn} = $${values.length} returning *`,
     values,
   };
+}
+
+// Translations live in a jsonb column shaped { id: {...}, zh: {...} }. Only the
+// public locales are accepted and each locale must be a plain object. The value
+// is returned as a JSON literal string so it can be bound to jsonb directly.
+const PUBLIC_LOCALES = ['id', 'zh'];
+
+export function sanitizeI18n(value) {
+  let parsed = value;
+  if (typeof value === 'string') {
+    try {
+      parsed = JSON.parse(value);
+    } catch (error) {
+      parsed = {};
+    }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return '{}';
+  const clean = {};
+  for (const locale of PUBLIC_LOCALES) {
+    const entry = parsed[locale];
+    if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+      clean[locale] = entry;
+    }
+  }
+  return JSON.stringify(clean);
 }

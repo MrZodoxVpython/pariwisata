@@ -25,6 +25,12 @@ async function request(path, options = {}) {
 export const api = {
   getContent: () => request('/content'),
   getTours: () => request('/tours'),
+  getAvailability: (tourId, date) =>
+    request(`/availability?tourId=${encodeURIComponent(tourId)}&date=${encodeURIComponent(date)}`),
+  getAvailabilityRange: (tourId, from, to) =>
+    request(
+      `/availability/range?tourId=${encodeURIComponent(tourId)}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`
+    ),
   createBooking: (data) =>
     request('/bookings', { method: 'POST', body: JSON.stringify(data) }),
   createContactMessage: (data) =>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Dialog from './Dialog';
 import Icon from './Icon';
+import DatePickerCalendar from './DatePickerCalendar';
 import { useApp, useSite } from '../context/AppContext';
 import api from '../lib/api';
 import { addDays, formatMoney, localISO, tourImage } from '../lib/format';
@@ -57,6 +58,7 @@ export default function BookingDialog() {
   const [step, setStep] = useState(1);
   const [tourId, setTourId] = useState('');
   const [date, setDate] = useState('');
+  const [remaining, setRemaining] = useState(null);
   const [people, setPeople] = useState(2);
   const [pickupId, setPickupId] = useState('');
   const [name, setName] = useState('');
@@ -80,7 +82,10 @@ export default function BookingDialog() {
 
   const tour = tours.find((item) => item.id === tourId) || tours[0];
   const pickup = pickups.find((item) => item.id === pickupId) || pickups[0];
-  const maxPeople = Math.min(tour?.dailyCapacity || 8, MAX_PEOPLE);
+  // Guests are limited by the canyon capacity and by what is left on the
+  // selected date (remaining comes from the availability endpoint).
+  const capacity = Math.min(tour?.dailyCapacity || 8, MAX_PEOPLE);
+  const maxPeople = Math.max(1, Math.min(capacity, remaining ?? capacity));
   const peopleOptions = useMemo(
     () => Array.from({ length: maxPeople }, (_, index) => index + 1),
     [maxPeople]
@@ -91,6 +96,7 @@ export default function BookingDialog() {
     setStep(1);
     setTourId(bookingTourId || tours[0]?.id || '');
     setDate(bookingPrefill?.date || addDays(localISO(), 1));
+    setRemaining(null);
     setPeople(Number(bookingPrefill?.people) || 2);
     setPickupId(pickups[0]?.id || '');
     setName('');
@@ -143,7 +149,8 @@ export default function BookingDialog() {
       if (!tour) return fail('tour', 'Choose a canyon.');
       if (!date) return fail('date', 'Choose your preferred date.');
       if (date < localISO()) return fail('date', 'Choose a date from today onwards.');
-      if (!people || people > maxPeople) return fail('people', `Choose between 1 and ${maxPeople} guests.`);
+      if (remaining === 0) return fail('date', 'That date is fully booked. Pick another day.');
+      if (!people || people > maxPeople) return fail('people', `Only ${maxPeople} spot(s) left on that date.`);
       if (!pickup) return fail('pickup', 'Choose a pickup area.');
     }
     if (target === 2) {
@@ -227,8 +234,13 @@ export default function BookingDialog() {
       setStep(4);
       notify('Demo payment approved. Booking request sent.');
     } catch (err) {
-      const detail = err.details?.[0]?.message;
-      setSubmitError(detail || err.message || 'Could not send your booking request.');
+      const detail = err.details?.[0];
+      setSubmitError(detail?.message || err.message || 'Could not send your booking request.');
+      if (detail?.field === 'date' && Number.isInteger(detail.remaining)) {
+        setRemaining(detail.remaining);
+        setPeople((current) => Math.min(current, Math.max(1, detail.remaining)));
+        setStep(1);
+      }
     } finally {
       setProcessing(false);
     }
@@ -284,14 +296,29 @@ export default function BookingDialog() {
             <div className="form-grid">
               <div className={`${fieldClass('tour')} full`}>
                 <label htmlFor="bkTour">Canyon <span className="req">*</span></label>
-                <select id="bkTour" name="tour" required value={tourId} onChange={(event) => setTourId(event.target.value)}>
+                <select id="bkTour" name="tour" required value={tourId} onChange={(event) => { setTourId(event.target.value); setRemaining(null); }}>
                   {tours.map((item) => <option key={item.id} value={item.id}>{item.name} — {item.level}</option>)}
                 </select>
                 {errorFor('tour')}
               </div>
-              <div className={fieldClass('date')}>
+              <div className={`${fieldClass('date')} full`}>
                 <label htmlFor="bkDate">Preferred date <span className="req">*</span></label>
-                <input id="bkDate" name="date" type="date" required min={localISO()} value={date} onChange={(event) => setDate(event.target.value)} />
+                <DatePickerCalendar
+                  tourId={tour?.id}
+                  value={date}
+                  onChange={(iso, spots) => {
+                    setDate(iso);
+                    setRemaining(spots);
+                    setPeople((current) => Math.min(Math.max(1, current), Math.max(1, spots)));
+                  }}
+                />
+                {date && remaining !== null ? (
+                  <span className={`dp-status${remaining === 0 ? ' is-error' : ''}`}>
+                    {remaining === 0
+                      ? 'This date is fully booked. Pick another day.'
+                      : `${remaining} spot(s) left on this date.`}
+                  </span>
+                ) : null}
                 {errorFor('date')}
                 <span className="hint">We confirm the exact start time by WhatsApp.</span>
               </div>

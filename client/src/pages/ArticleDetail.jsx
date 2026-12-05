@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 import Icon from '../components/Icon';
 import { useApp } from '../context/AppContext';
 import { articleImage } from '../lib/format';
+import { localizeArticle } from '../lib/content-i18n';
 
 function metaParts(meta = '') {
   const [date = '', read = '', author = ''] = meta.split('·').map((part) => part.trim());
@@ -10,8 +11,9 @@ function metaParts(meta = '') {
 
 export default function ArticleDetail() {
   const { slug } = useParams();
-  const { content } = useApp();
-  const article = content.articles.find((item) => item.slug === slug);
+  const { content, language } = useApp();
+  const found = content.articles.find((item) => item.slug === slug);
+  const article = found ? localizeArticle(found, language) : null;
 
   if (!article) {
     return (

@@ -1,4 +1,5 @@
 import Icon from '../components/Icon';
+import { localizeGuide } from '../lib/content-i18n';
 import { useApp } from '../context/AppContext';
 import { useRating, formatRating } from '../lib/useRating';
 
@@ -9,9 +10,11 @@ const FALLBACK_GUIDES = [
 ];
 
 export default function About() {
-  const { content, openPolicy } = useApp();
+  const { content, language, openPolicy } = useApp();
   const rating = useRating();
-  const guides = content.guides.length ? content.guides : FALLBACK_GUIDES;
+  const guides = content.guides.length
+    ? content.guides.map((guide) => localizeGuide(guide, language))
+    : FALLBACK_GUIDES;
 
   return (
     <>

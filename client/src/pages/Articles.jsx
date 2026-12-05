@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import Icon from '../components/Icon';
 import { useApp } from '../context/AppContext';
 import { articleDate, articleExcerpt, articleImage } from '../lib/format';
+import { localizeArticle } from '../lib/content-i18n';
 
 function metaParts(meta = '') {
   const [, read = ''] = meta.split('·').map((part) => part.trim());
@@ -10,11 +11,13 @@ function metaParts(meta = '') {
 }
 
 export default function Articles() {
-  const { content } = useApp();
+  const { content, language } = useApp();
   const [search, setSearch] = useState('');
 
   const query = search.trim().toLowerCase();
-  const articles = content.articles.filter(
+  const articles = content.articles
+    .map((article) => localizeArticle(article, language))
+    .filter(
     (article) =>
       !query ||
       article.title.toLowerCase().includes(query) ||

@@ -4,8 +4,9 @@ import PageHeader from '../components/PageHeader';
 import DataTable from '../components/DataTable';
 import Modal from '../components/Modal';
 import Field from '../components/Field';
+import I18nEditor from '../components/I18nEditor';
 
-const EMPTY = { key: '', question: '', options: [] };
+const EMPTY = { key: '', question: '', options: [], i18n: {} };
 
 function OptionsEditor({ value = [], onChange }) {
   const items = Array.isArray(value) ? value : [];
@@ -121,6 +122,11 @@ export default function Quiz() {
             <input value={form.key || ''} onChange={(event) => setForm((prev) => ({ ...prev, key: event.target.value }))} />
           </Field>
           <Field label="Options"><OptionsEditor value={form.options} onChange={(options) => setForm((prev) => ({ ...prev, options }))} /></Field>
+          <I18nEditor
+            value={form.i18n}
+            onChange={(i18n) => setForm((prev) => ({ ...prev, i18n }))}
+            fields={[{ key: 'q', label: 'Question' }]}
+          />
         </form>
       </Modal>
     </>

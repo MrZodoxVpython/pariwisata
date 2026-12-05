@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { query } from '../../lib/db.js';
 import { asyncHandler, httpError } from '../../lib/http.js';
 import { writeAudit } from '../../lib/audit.js';
-import { asBool, asInt, asNullableText, asText, insertSql, updateSql } from './_helpers.js';
+import { asBool, asInt, asNullableText, asText, insertSql, sanitizeI18n, updateSql } from './_helpers.js';
+
 
 const router = Router();
 
@@ -33,6 +34,7 @@ router.post(
       answer,
       sort_order: asInt(sortOrder, 0),
       published: asBool(req.body.published, true),
+      i18n: sanitizeI18n(req.body.i18n),
     });
     const { rows } = await query(statement.text, statement.values);
     await writeAudit(req, { action: 'create', entity: 'faq', entityId: rows[0].id });
@@ -54,6 +56,7 @@ router.patch(
     }
     if (req.body.sort_order !== undefined) data.sort_order = asInt(req.body.sort_order, 0);
     if (req.body.published !== undefined) data.published = asBool(req.body.published, true);
+    if (req.body.i18n !== undefined) data.i18n = sanitizeI18n(req.body.i18n);
 
     const statement = updateSql('faqs', 'id', req.params.id, data);
     if (!statement) {

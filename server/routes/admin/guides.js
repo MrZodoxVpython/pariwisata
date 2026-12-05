@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { query } from '../../lib/db.js';
 import { asyncHandler, httpError } from '../../lib/http.js';
 import { writeAudit } from '../../lib/audit.js';
-import { asInt, asNullableText, insertSql, updateSql } from './_helpers.js';
+import { asInt, asNullableText, insertSql, sanitizeI18n, updateSql } from './_helpers.js';
+
 
 const router = Router();
 
@@ -13,6 +14,7 @@ function readInput(body, { partial = false } = {}) {
     if (body[key] !== undefined) data[key] = asNullableText(body[key], max);
   }
   if (body.sort_order !== undefined) data.sort_order = asInt(body.sort_order, 0);
+  if (body.i18n !== undefined) data.i18n = sanitizeI18n(body.i18n);
 
   if (!partial) {
     if (!data.name) throw httpError(400, 'Name is required.');

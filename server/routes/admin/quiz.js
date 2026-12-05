@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { query } from '../../lib/db.js';
 import { asyncHandler, httpError } from '../../lib/http.js';
 import { writeAudit } from '../../lib/audit.js';
-import { asArray, asInt, asJson, asText, insertSql, slugify, updateSql } from './_helpers.js';
+import { asArray, asInt, asJson, asText, insertSql, sanitizeI18n, slugify, updateSql } from './_helpers.js';
+
 
 const router = Router();
 
@@ -38,6 +39,7 @@ router.post(
       question,
       options: asJson(req.body.options, []),
       sort_order: asInt(sortOrder, 0),
+      i18n: sanitizeI18n(req.body.i18n),
     });
     const { rows } = await query(statement.text, statement.values);
     await writeAudit(req, { action: 'create', entity: 'quiz_question', entityId: rows[0].id });
@@ -56,6 +58,7 @@ router.patch(
     if (req.body.key !== undefined) data.key = slugify(req.body.key, 'question');
     if (req.body.options !== undefined) data.options = asJson(req.body.options, []);
     if (req.body.sort_order !== undefined) data.sort_order = asInt(req.body.sort_order, 0);
+    if (req.body.i18n !== undefined) data.i18n = sanitizeI18n(req.body.i18n);
 
     const statement = updateSql('quiz_questions', 'id', req.params.id, data);
     if (!statement) {

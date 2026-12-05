@@ -4,6 +4,7 @@ import adminApi from '../api';
 import PageHeader from '../components/PageHeader';
 import Field from '../components/Field';
 import ListEditor from '../components/ListEditor';
+import I18nEditor from '../components/I18nEditor';
 import ItineraryEditor from '../components/ItineraryEditor';
 import ImagePicker from '../components/ImagePicker';
 import { photoUrl } from '../../lib/format';
@@ -38,6 +39,7 @@ const EMPTY = {
   daily_capacity: 8,
   sort_order: 0,
   active: true,
+  i18n: {},
 };
 
 export default function TourForm() {
@@ -191,6 +193,29 @@ export default function TourForm() {
             <Field label="Meeting point"><input value={form.meeting || ''} onChange={(event) => set('meeting', event.target.value)} /></Field>
             <Field label="Cancellation note"><textarea rows={3} value={form.cancellation || ''} onChange={(event) => set('cancellation', event.target.value)} /></Field>
           </div>
+        </section>
+
+        <section className="admin-panel">
+          <h2>Translations</h2>
+          <I18nEditor
+            value={form.i18n}
+            onChange={(i18n) => set('i18n', i18n)}
+            fields={[
+              { key: 'name', label: 'Tour name' },
+              { key: 'short', label: 'Short description', type: 'textarea' },
+              { key: 'long', label: 'Long description', type: 'textarea' },
+              { key: 'level', label: 'Level' },
+              { key: 'badge', label: 'Badge' },
+              { key: 'bestFor', label: 'Best for' },
+              { key: 'meeting', label: 'Meeting point' },
+              { key: 'cancellation', label: 'Cancellation note', type: 'textarea' },
+              { key: 'inclusions', label: 'Inclusions', type: 'list' },
+              { key: 'exclusions', label: 'Exclusions', type: 'list' },
+              { key: 'requirements', label: 'Requirements', type: 'list' },
+              { key: 'bring', label: 'What to bring', type: 'list' },
+              { key: 'itinerary', label: 'Itinerary', type: 'itinerary' },
+            ]}
+          />
         </section>
 
         <div className="admin-sticky-actions">

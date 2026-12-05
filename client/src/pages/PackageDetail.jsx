@@ -2,12 +2,14 @@ import { Link, useParams } from 'react-router-dom';
 import Icon from '../components/Icon';
 import { useApp, useSite } from '../context/AppContext';
 import { formatMoney, photoUrl } from '../lib/format';
+import { localizeTour } from '../lib/content-i18n';
 
 export default function PackageDetail() {
   const { id } = useParams();
-  const { content, currency, openBooking } = useApp();
+  const { content, currency, language, openBooking } = useApp();
   const site = useSite();
-  const tour = content.tours.find((item) => item.id === id);
+  const found = content.tours.find((item) => item.id === id);
+  const tour = found ? localizeTour(found, language) : null;
 
   if (!tour) {
     return (

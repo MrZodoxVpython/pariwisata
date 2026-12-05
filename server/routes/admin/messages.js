@@ -119,8 +119,8 @@ router.post(
 
     if (!tourId) throw httpError(400, 'Choose a tour first.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw httpError(400, 'Choose a valid date.');
-    if (!Number.isInteger(people) || people < 1 || people > 8) {
-      throw httpError(400, 'Guests must be 1–8.');
+    if (!Number.isInteger(people) || people < 1 || people > 50) {
+      throw httpError(400, 'Guests must be 1–50.');
     }
 
     const booking = await withTransaction(async (client) => {
@@ -141,7 +141,9 @@ router.post(
         if (!pickup) throw httpError(400, 'Pickup point not found.');
       }
 
-      const availability = await getAvailability(tourId, date, client.query.bind(client));
+      const availability = await getAvailability(tourId, date, client.query.bind(client), {
+        lock: true,
+      });
       if (!availability || !availability.available || availability.remaining < people) {
         throw httpError(400, 'No availability for that date.');
       }

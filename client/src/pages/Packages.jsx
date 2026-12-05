@@ -2,12 +2,16 @@ import { useMemo, useState } from 'react';
 import Icon from '../components/Icon';
 import { useApp } from '../context/AppContext';
 import { formatMoney, tourImage } from '../lib/format';
+import { localizeTour } from '../lib/content-i18n';
 
 export default function Packages() {
-  const { content, currency, openBooking, openTourDetail, openQuiz } = useApp();
+  const { content, currency, language, openBooking, openTourDetail, openQuiz } = useApp();
   const [filter, setFilter] = useState('all');
   const [showCompare, setShowCompare] = useState(false);
-  const tours = content.tours;
+  const tours = useMemo(
+    () => content.tours.map((tour) => localizeTour(tour, language)),
+    [content.tours, language]
+  );
   const list = useMemo(
     () => tours.filter((tour) => filter === 'all' || tour.levelKey === filter),
     [tours, filter]

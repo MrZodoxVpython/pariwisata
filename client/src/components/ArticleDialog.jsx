@@ -2,10 +2,12 @@ import Dialog from './Dialog';
 import Icon from './Icon';
 import { useApp } from '../context/AppContext';
 import { articleImage } from '../lib/format';
+import { localizeArticle } from '../lib/content-i18n';
 
 export default function ArticleDialog() {
-  const { articleSlug, closeArticle, content, openBooking } = useApp();
-  const article = content.articles.find((item) => item.slug === articleSlug);
+  const { articleSlug, closeArticle, content, language, openBooking } = useApp();
+  const found = content.articles.find((item) => item.slug === articleSlug);
+  const article = found ? localizeArticle(found, language) : null;
   const open = Boolean(articleSlug && article);
 
   return (

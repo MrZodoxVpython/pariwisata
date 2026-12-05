@@ -56,6 +56,7 @@ create table if not exists public.tours (
   bring text[] not null default '{}',
   meeting text,
   cancellation text,
+  i18n jsonb not null default '{}'::jsonb,
   sort_order integer not null default 0,
   active boolean not null default true,
   created_at timestamptz not null default now(),
@@ -95,6 +96,7 @@ create table if not exists public.guides (
   languages text,
   initials text,
   color text,
+  i18n jsonb not null default '{}'::jsonb,
   sort_order integer not null default 0
 );
 
@@ -112,6 +114,7 @@ create table if not exists public.articles (
   meta text,
   image_id text,
   body text not null,
+  i18n jsonb not null default '{}'::jsonb,
   sort_order integer not null default 0,
   published boolean not null default true,
   created_at timestamptz not null default now()
@@ -121,6 +124,7 @@ create table if not exists public.faqs (
   id bigserial primary key,
   question text not null,
   answer text not null,
+  i18n jsonb not null default '{}'::jsonb,
   sort_order integer not null default 0,
   published boolean not null default true
 );
@@ -137,6 +141,7 @@ create table if not exists public.quiz_questions (
   key text not null unique,
   question text not null,
   options jsonb not null default '[]'::jsonb,
+  i18n jsonb not null default '{}'::jsonb,
   sort_order integer not null default 0
 );
 
@@ -149,7 +154,7 @@ create table if not exists public.booking_requests (
   tour_id text references public.tours(id),
   tour_name text not null,
   date date not null,
-  people integer not null check (people between 1 and 8),
+  people integer not null check (people between 1 and 50),
   pickup_id text references public.pickups(id),
   pickup_name text,
   pickup_fee bigint not null default 0,
@@ -176,7 +181,7 @@ create table if not exists public.contact_messages (
   email text,
   whatsapp text not null,
   preferred_date date,
-  people integer check (people between 1 and 8),
+  people integer check (people between 1 and 50),
   tour_id text,
   message text,
   status text not null default 'new'

@@ -10,6 +10,7 @@ import {
   asNullableText,
   asText,
   insertSql,
+  sanitizeI18n,
   slugify,
   updateSql,
 } from './_helpers.js';
@@ -45,6 +46,7 @@ const TOUR_FIELDS = [
   'sort_order',
   'active',
   'daily_capacity',
+  'i18n',
 ];
 
 function readTourInput(body, { partial = false } = {}) {
@@ -86,6 +88,7 @@ function readTourInput(body, { partial = false } = {}) {
   if (has('requirements')) data.requirements = asArray(body.requirements);
   if (has('bring')) data.bring = asArray(body.bring);
   if (has('itinerary')) data.itinerary = asJson(body.itinerary, []);
+  if (has('i18n')) data.i18n = sanitizeI18n(body.i18n);
 
   if (!partial) {
     if (!data.name) throw httpError(400, 'Tour name is required.', [{ field: 'name', message: 'Required' }]);

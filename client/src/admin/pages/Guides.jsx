@@ -4,6 +4,7 @@ import PageHeader from '../components/PageHeader';
 import DataTable from '../components/DataTable';
 import Modal from '../components/Modal';
 import Field from '../components/Field';
+import I18nEditor from '../components/I18nEditor';
 
 const EMPTY = {
   name: '',
@@ -13,6 +14,7 @@ const EMPTY = {
   languages: 'English · Indonesian',
   initials: '',
   color: '#0077B6',
+  i18n: {},
 };
 
 export default function Guides() {
@@ -108,6 +110,16 @@ export default function Guides() {
           <Field label="Initials"><input value={form.initials || ''} onChange={(event) => setForm((prev) => ({ ...prev, initials: event.target.value }))} maxLength={4} /></Field>
           <Field label="Avatar color"><input type="color" value={form.color || '#0077B6'} onChange={(event) => setForm((prev) => ({ ...prev, color: event.target.value }))} /></Field>
           <Field label="Bio"><textarea rows={4} value={form.bio || ''} onChange={(event) => setForm((prev) => ({ ...prev, bio: event.target.value }))} /></Field>
+          <I18nEditor
+            value={form.i18n}
+            onChange={(i18n) => setForm((prev) => ({ ...prev, i18n }))}
+            fields={[
+              { key: 'role', label: 'Role' },
+              { key: 'years', label: 'Experience' },
+              { key: 'languages', label: 'Languages' },
+              { key: 'bio', label: 'Bio', type: 'textarea' },
+            ]}
+          />
         </form>
       </Modal>
     </>

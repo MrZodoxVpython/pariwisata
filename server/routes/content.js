@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { query } from '../lib/db.js';
 import { asyncHandler, httpError } from '../lib/http.js';
 import { loadContent } from '../lib/content.js';
-import { getAvailability } from '../lib/availability.js';
+import { getAvailability, getAvailabilityRange } from '../lib/availability.js';
 import {
   serializeTour,
   serializePickup,
@@ -113,6 +113,24 @@ router.get(
     const availability = await getAvailability(tourId, date);
     if (!availability) throw httpError(404, 'Tour not found');
     res.json({ success: true, availability });
+  })
+);
+
+// Availability for a range of dates of one tour. Used by the booking dialog
+// calendar to mark full / closed days before a guest picks one.
+router.get(
+  '/availability/range',
+  asyncHandler(async (req, res) => {
+    const tourId = typeof req.query.tourId === 'string' ? req.query.tourId.trim().slice(0, 80) : '';
+    const from = typeof req.query.from === 'string' ? req.query.from.trim().slice(0, 10) : '';
+    const to = typeof req.query.to === 'string' ? req.query.to.trim().slice(0, 10) : '';
+    if (!tourId || !/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+      throw httpError(400, 'tourId, from and to (YYYY-MM-DD) are required');
+    }
+    if (from > to) throw httpError(400, 'from must be on or before to');
+    const map = await getAvailabilityRange(tourId, from, to);
+    if (!map) throw httpError(404, 'Tour not found');
+    res.json({ success: true, availability: Array.from(map.values()) });
   })
 );
 

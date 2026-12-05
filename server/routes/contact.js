@@ -30,8 +30,8 @@ router.post(
     if (preferredDate && !/^\d{4}-\d{2}-\d{2}$/.test(preferredDate)) {
       errors.push({ field: 'preferredDate', message: 'Date is not valid' });
     }
-    if (people !== null && (!Number.isInteger(people) || people < 1 || people > 8)) {
-      errors.push({ field: 'people', message: 'Guests must be between 1 and 8' });
+    if (people !== null && (!Number.isInteger(people) || people < 1 || people > 50)) {
+      errors.push({ field: 'people', message: 'Guests must be between 1 and 50' });
     }
     if (errors.length) throw httpError(400, 'Validation failed', errors);
 

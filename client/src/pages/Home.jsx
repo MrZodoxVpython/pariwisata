@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useApp, useSite } from '../context/AppContext';
+import { localizeTour, localizeFaq, localizeArticle, localizeGuide } from '../lib/content-i18n';
 import { useRating, formatRating } from '../lib/useRating';
 import Icon from '../components/Icon';
 import {
@@ -117,7 +118,7 @@ function Stars({ rating, label }) {
 }
 
 export default function Home() {
-  const { content, currency, openBooking, openQuiz, openPolicy, openArticle, openTourDetail, openLightbox } = useApp();
+  const { content, currency, language, openBooking, openQuiz, openPolicy, openArticle, openTourDetail, openLightbox } = useApp();
   const site = useSite();
   const rating = useRating();
   const [filter, setFilter] = useState('all');
@@ -127,7 +128,10 @@ export default function Home() {
   const [quickDate, setQuickDate] = useState('');
   const [quickPeople, setQuickPeople] = useState('2');
 
-  const tours = content.tours;
+  const tours = useMemo(
+    () => content.tours.map((tour) => localizeTour(tour, language)),
+    [content.tours, language]
+  );
   const reviews = content.reviews.length ? content.reviews : FALLBACK_REVIEWS;
 
   // "Google", "Tripadvisor", "Google + Tripadvisor", or null when nothing is live.
@@ -194,11 +198,18 @@ export default function Home() {
 
     return cards;
   }, [liveReviews.length, content.google, content.tripadvisor, site.tripadvisorUrl]);
-  const guides = content.guides.length ? content.guides : FALLBACK_GUIDES;
+  const guides = content.guides.length
+    ? content.guides.map((guide) => localizeGuide(guide, language))
+    : FALLBACK_GUIDES;
   const gallery = content.gallery.length ? content.gallery : FALLBACK_GALLERY;
-  const articles = content.articles.length ? content.articles : FALLBACK_ARTICLES;
+  const articles = content.articles.length
+    ? content.articles.map((article) => localizeArticle(article, language))
+    : FALLBACK_ARTICLES;
   const faqs = content.faqs.length
-    ? content.faqs.map((item) => [item.q, item.a])
+    ? content.faqs.map((item) => {
+        const { q, a } = localizeFaq(item, language);
+        return [q, a];
+      })
     : FAQ_FALLBACK;
 
   const filteredTours = useMemo(

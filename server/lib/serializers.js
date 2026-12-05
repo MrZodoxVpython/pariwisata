@@ -28,6 +28,7 @@ export function serializeTour(row) {
     bring: row.bring || [],
     meeting: row.meeting,
     cancellation: row.cancellation,
+    i18n: row.i18n || {},
   };
 }
 
@@ -65,6 +66,7 @@ export function serializeGuide(row) {
     languages: row.languages,
     initials: row.initials,
     color: row.color,
+    i18n: row.i18n || {},
   };
 }
 
@@ -80,6 +82,7 @@ export function serializeArticle(row) {
     meta: row.meta,
     imageId: row.image_id,
     body: row.body,
+    i18n: row.i18n || {},
   };
 }
 
@@ -93,6 +96,7 @@ export function serializeQuizQuestion(row) {
     key: row.key,
     q: row.question,
     options: row.options || [],
+    i18n: row.i18n || {},
   };
 }
 

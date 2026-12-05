@@ -63,11 +63,14 @@ router.post(
       const tour = tourResult.rows[0];
       if (!tour) throw httpError(400, 'Validation failed', [{ field: 'tourId', message: 'Unknown tour' }]);
 
-      const availability = await getAvailability(value.tourId, value.date, client.query.bind(client));
+      const availability = await getAvailability(value.tourId, value.date, client.query.bind(client), {
+        lock: true,
+      });
       if (!availability || !availability.available || availability.remaining < value.people) {
         throw httpError(400, 'Validation failed', [
           {
             field: 'date',
+            remaining: availability ? availability.remaining : 0,
             message: !availability
               ? 'Unknown tour'
               : availability.isClosed

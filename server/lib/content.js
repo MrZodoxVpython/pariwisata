@@ -73,7 +73,7 @@ export async function loadContent() {
     guides: guides.rows.map(serializeGuide),
     gallery: gallery.rows.map(serializeGalleryImage),
     articles: articles.rows.map(serializeArticle),
-    faqs: faqs.rows.map((row) => ({ id: row.id, q: row.question, a: row.answer })),
+    faqs: faqs.rows.map((row) => ({ id: row.id, q: row.question, a: row.answer, i18n: row.i18n || {} })),
     policies: Object.fromEntries(policies.rows.map((row) => [row.slug, serializePolicy(row)])),
     quiz: quiz.rows.map(serializeQuizQuestion),
   };

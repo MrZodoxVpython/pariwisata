@@ -3,7 +3,8 @@ import sanitizeHtml from 'sanitize-html';
 import { query } from '../../lib/db.js';
 import { asyncHandler, httpError } from '../../lib/http.js';
 import { writeAudit } from '../../lib/audit.js';
-import { asBool, asInt, asNullableText, asText, insertSql, slugify, updateSql } from './_helpers.js';
+import { asBool, asInt, asNullableText, asText, insertSql, sanitizeI18n, slugify, updateSql } from './_helpers.js';
+
 
 const router = Router();
 
@@ -33,6 +34,7 @@ function readInput(body, { partial = false } = {}) {
   if (body.body !== undefined) data.body = sanitize(body.body).slice(0, 100000);
   if (body.sort_order !== undefined) data.sort_order = asInt(body.sort_order, 0);
   if (body.published !== undefined) data.published = asBool(body.published, true);
+  if (body.i18n !== undefined) data.i18n = sanitizeI18n(body.i18n);
 
   if (!partial) {
     if (!data.title) throw httpError(400, 'Title is required.');

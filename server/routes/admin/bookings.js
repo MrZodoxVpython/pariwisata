@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { query, withTransaction } from '../../lib/db.js';
 import { asyncHandler, httpError, isEmail, cleanString } from '../../lib/http.js';
 import { serializeBooking } from '../../lib/serializers.js';
-import { getAvailability } from '../../lib/availability.js';
 import { writeAudit } from '../../lib/audit.js';
 import { toCsv, sendCsv } from '../../lib/csv.js';
 import { queueNotification } from '../../lib/notifications.js';
@@ -46,7 +45,10 @@ function cleanEmail(value) {
 
 /** Capacity check that ignores the booking being edited. */
 async function assertCapacity(executor, { tourId, date, people, excludeId = null, onlyIfNeeded = true }) {
-  const tourResult = await executor('select id, daily_capacity from public.tours where id = $1', [tourId]);
+  const tourResult = await executor(
+    'select id, daily_capacity from public.tours where id = $1 for update',
+    [tourId]
+  );
   const tour = tourResult.rows[0];
   if (!tour) throw httpError(400, 'Tour not found.');
 

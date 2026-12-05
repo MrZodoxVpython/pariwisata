@@ -4,6 +4,7 @@ import adminApi from '../api';
 import PageHeader from '../components/PageHeader';
 import Field from '../components/Field';
 import HtmlEditor from '../components/HtmlEditor';
+import I18nEditor from '../components/I18nEditor';
 import ImagePicker from '../components/ImagePicker';
 import Modal from '../components/Modal';
 import { photoUrl } from '../../lib/format';
@@ -16,6 +17,7 @@ const EMPTY = {
   image_id: '',
   body: '',
   published: false,
+  i18n: {},
 };
 
 export default function ArticleForm() {
@@ -118,6 +120,20 @@ export default function ArticleForm() {
         <section className="admin-panel">
           <h2>Body</h2>
           <HtmlEditor value={form.body} onChange={(value) => set('body', value)} rows={22} />
+        </section>
+
+        <section className="admin-panel">
+          <h2>Translations</h2>
+          <I18nEditor
+            value={form.i18n}
+            onChange={(i18n) => set('i18n', i18n)}
+            fields={[
+              { key: 'kicker', label: 'Kicker' },
+              { key: 'title', label: 'Title' },
+              { key: 'meta', label: 'Meta line' },
+              { key: 'body', label: 'Body (HTML)', type: 'textarea' },
+            ]}
+          />
         </section>
 
         <div className="admin-sticky-actions">

@@ -4,8 +4,9 @@ import PageHeader from '../components/PageHeader';
 import DataTable from '../components/DataTable';
 import Modal from '../components/Modal';
 import Field from '../components/Field';
+import I18nEditor from '../components/I18nEditor';
 
-const EMPTY = { question: '', answer: '', published: true };
+const EMPTY = { question: '', answer: '', published: true, i18n: {} };
 
 export default function Faqs() {
   const [rows, setRows] = useState([]);
@@ -106,6 +107,14 @@ export default function Faqs() {
         <form id="admin-faq-form" className="admin-form" onSubmit={save}>
           <Field label="Question"><input value={form.question} onChange={(event) => setForm((prev) => ({ ...prev, question: event.target.value }))} required /></Field>
           <Field label="Answer"><textarea rows={5} value={form.answer} onChange={(event) => setForm((prev) => ({ ...prev, answer: event.target.value }))} required /></Field>
+          <I18nEditor
+            value={form.i18n}
+            onChange={(i18n) => setForm((prev) => ({ ...prev, i18n }))}
+            fields={[
+              { key: 'q', label: 'Question' },
+              { key: 'a', label: 'Answer', type: 'textarea' },
+            ]}
+          />
           <label className="admin-check">
             <input type="checkbox" checked={Boolean(form.published)} onChange={(event) => setForm((prev) => ({ ...prev, published: event.target.checked }))} />
             Published

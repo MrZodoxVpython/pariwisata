@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import Dialog from './Dialog';
 import Icon from './Icon';
+import { localizeQuiz } from '../lib/content-i18n';
 import { useApp } from '../context/AppContext';
 import { formatMoney, tourImage } from '../lib/format';
 
@@ -35,8 +36,9 @@ const FALLBACK_QUIZ = [
 ];
 
 export default function QuizDialog() {
-  const { quizOpen, closeQuiz, content, currency, openBooking, openTourDetail } = useApp();
-  const quiz = content.quiz?.length ? content.quiz : FALLBACK_QUIZ;
+  const { quizOpen, closeQuiz, content, currency, language, openBooking, openTourDetail } = useApp();
+  const quizSource = content.quiz?.length ? content.quiz : FALLBACK_QUIZ;
+  const quiz = quizSource.map((item) => localizeQuiz(item, language));
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState({});
 
