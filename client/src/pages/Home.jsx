@@ -475,7 +475,7 @@ export default function Home() {
           <div className="media-stack" data-reveal>
             <img className="media-main" src="/assets/tours/samba.webp" width="934" height="1400" alt="A canyoning guide rappelling down a tall jungle waterfall in Bali" loading="lazy" decoding="async" style={{ objectPosition: 'center 20%' }} />
             <img className="media-secondary" src="https://images.pexels.com/photos/4534200/pexels-photo-4534200.jpeg?auto=compress&cs=tinysrgb&w=800" width="800" height="600" alt="A canyoning guide rappelling beside a waterfall" loading="lazy" decoding="async" />
-            <div className="stat-float"><span className="stars" aria-hidden="true">★★★★★</span><strong>{formatRating(rating.rating)}/5</strong><span>from {rating.count} guest reviews</span></div>
+            <div className="stat-float"><span className="stars" aria-hidden="true">★★★★★</span><strong>{formatRating(rating.rating)}/5</strong><span>{`from ${rating.count} guest reviews`}</span></div>
           </div>
           <div className="why-copy" data-reveal>
             <span className="kicker">More than a tour</span>
@@ -583,7 +583,7 @@ export default function Home() {
           <div className="review-summary" data-reveal>
             <div className="rating-big">
               <strong>{formatRating(rating.rating)}</strong>
-              <div><span className="stars" aria-hidden="true">★★★★★</span><span>from {rating.count} guest reviews</span></div>
+              <div><span className="stars" aria-hidden="true">★★★★★</span><span>{`from ${rating.count} guest reviews`}</span></div>
             </div>
             {rating.liveReviews ? (
               <div className="rating-bars-note">
@@ -685,13 +685,13 @@ export default function Home() {
                           )}
                         </div>
                         <blockquote>
-                          Rated {card.rating} out of 5 by {card.count} guests on {card.provider}.
+                          {`Rated ${card.rating} out of 5 by ${card.count} guests on ${card.provider}.`}
                         </blockquote>
                         <div className="reviewer">
                           <span className="reviewer-avatar" aria-hidden="true">{card.provider.slice(0, 1)}</span>
                           <div>
                             {card.url ? (
-                              <a href={card.url} target="_blank" rel="noopener noreferrer"><b>Read reviews on {card.provider}</b></a>
+                              <a href={card.url} target="_blank" rel="noopener noreferrer"><b>{`Read reviews on ${card.provider}`}</b></a>
                             ) : (
                               <b>{card.provider}</b>
                             )}

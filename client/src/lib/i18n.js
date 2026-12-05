@@ -224,6 +224,12 @@ export const ID_DICTIONARY = {
   'Real words from guests who trusted us with their Bali adventure.': 'Kata jujur dari tamu yang mempercayakan petualangan Bali mereka kepada kami.',
   '98% of guests would recommend us': '98% tamu akan merekomendasikan kami',
   'Read all reviews': 'Baca semua ulasan',
+  'Guest stories collected by our team.': 'Cerita tamu yang dikumpulkan oleh tim kami.',
+  'Guest reviews collected by our team': 'Ulasan tamu yang dikumpulkan oleh tim kami',
+  'Combined rating from Google Maps and Tripadvisor. Reviews below from both.': 'Rating gabungan dari Google Maps dan Tripadvisor. Ulasan di bawah berasal dari keduanya.',
+  'Live rating · updated automatically': 'Rating langsung · diperbarui otomatis',
+  'Ratings and reviews powered by': 'Rating dan ulasan disediakan oleh',
+  '. Reviews are ordered by relevance.': '. Ulasan diurutkan berdasarkan relevansi.',
 
   // ---- Gallery ----
   'Postcards from the canyon': 'Kartu pos dari canyon',
@@ -556,10 +562,41 @@ const ZH_PREFIXES = [
   ['Swim: ', '游泳: '],
 ];
 
+// Strings assembled from data (counts, provider names). Each entry is
+// [regex, replacement]; $1..$n in the replacement refer to capture groups.
+// Longer patterns must come first: `Rating from X.` would otherwise swallow
+// `Rating from X. Guest stories below are collected by our team.`
+const ID_PATTERNS = [
+  [/^Rating from (.+)\. Guest stories below are collected by our team\.$/, 'Rating dari $1. Cerita tamu di bawah dikumpulkan oleh tim kami.'],
+  [/^Rating from (.+)\.$/, 'Rating dari $1.'],
+  [/^Rating and reviews from (.+)\.$/, 'Rating dan ulasan dari $1.'],
+  [/^Our rating, kept in sync with our (.+) profile\.$/, 'Rating kami, disinkronkan dengan profil $1 kami.'],
+  [/^(.+) shares the rating without review text\. Open the profile to read every review\.$/, '$1 hanya membagikan rating tanpa teks ulasan. Buka profil untuk membaca semua ulasan.'],
+  [/^Verified on (.+)$/, 'Terverifikasi di $1'],
+  [/^Rated ([\d.]+) out of 5 by (\d+) guests? on (.+)\.$/, 'Dinilai $1 dari 5 oleh $2 tamu di $3.'],
+  [/^Read reviews on (.+)$/, 'Baca ulasan di $1'],
+  [/^([\d.]+)\/5 · (\d+) guest reviews?$/, '$1/5 · $2 ulasan tamu'],
+  [/^from (\d+) guest reviews?$/, 'dari $1 ulasan tamu'],
+];
+
+const ZH_PATTERNS = [
+  [/^Rating from (.+)\. Guest stories below are collected by our team\.$/, '评分来自 $1。下方评价由我们的团队收集。'],
+  [/^Rating from (.+)\.$/, '评分来自 $1。'],
+  [/^Rating and reviews from (.+)\.$/, '评分和评价来自 $1。'],
+  [/^Our rating, kept in sync with our (.+) profile\.$/, '我们的评分与 $1 主页同步。'],
+  [/^(.+) shares the rating without review text\. Open the profile to read every review\.$/, '$1 只提供评分，没有评价文字。打开主页查看全部评价。'],
+  [/^Verified on (.+)$/, '已在 $1 验证'],
+  [/^Rated ([\d.]+) out of 5 by (\d+) guests? on (.+)\.$/, '在 $3 上，$2 位客人评分 $1（满分 5 分）。'],
+  [/^Read reviews on (.+)$/, '在 $1 上查看评价'],
+  [/^([\d.]+)\/5 · (\d+) guest reviews?$/, '$1/5 · $2 条客人评价'],
+  [/^from (\d+) guest reviews?$/, '来自 $1 条客人评价'],
+];
+
 // Returns a translator bound to the given language code.
 export function createTranslator(lang) {
   const dict = lang === 'id' ? ID_DICTIONARY : lang === 'zh' ? ZH_DICTIONARY : null;
   const prefixes = lang === 'id' ? ID_PREFIXES : lang === 'zh' ? ZH_PREFIXES : null;
+  const patterns = lang === 'id' ? ID_PATTERNS : lang === 'zh' ? ZH_PATTERNS : null;
   const guestWord = lang === 'id' ? 'tamu' : '位客人';
   const stepTemplate =
     lang === 'id'
@@ -582,6 +619,14 @@ export function createTranslator(lang) {
       for (const [from, to] of prefixes) {
         if (key.startsWith(from)) {
           hit = to + key.slice(from.length);
+          break;
+        }
+      }
+    }
+    if (!hit) {
+      for (const [pattern, replacement] of patterns) {
+        if (pattern.test(key)) {
+          hit = key.replace(pattern, replacement);
           break;
         }
       }

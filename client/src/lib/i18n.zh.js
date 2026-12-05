@@ -213,6 +213,12 @@ export const ZH_DICTIONARY = {
   'Real words from guests who trusted us with their Bali adventure.': '来自信任我们安排巴厘岛探险的客人的真实评价。',
   '98% of guests would recommend us': '98% 的客人愿意推荐我们',
   'Read all reviews': '阅读全部评价',
+  'Guest stories collected by our team.': '由我们的团队收集的客人故事。',
+  'Guest reviews collected by our team': '由我们的团队收集的客人评价',
+  'Combined rating from Google Maps and Tripadvisor. Reviews below from both.': '来自 Google 地图和 Tripadvisor 的综合评分。下方评价来自这两个平台。',
+  'Live rating · updated automatically': '实时评分 · 自动更新',
+  'Ratings and reviews powered by': '评分和评价由以下平台提供：',
+  '. Reviews are ordered by relevance.': '。评价按相关度排序。',
 
   // ---- Gallery ----
   'Postcards from the canyon': '来自峡谷的明信片',

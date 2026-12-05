@@ -34,7 +34,7 @@ export default function Footer() {
               <img className="brand-logo" src={LOGO} alt="Canyoning Bali logo" width="1417" height="1417" loading="lazy" decoding="async" />
             </Link>
             <p>Canyoning adventures in North Bali. Local guides, real canyons and unforgettable days.</p>
-            <div className="footer-rating"><span className="stars" aria-hidden="true">★★★★★</span><span>{formatRating(rating.rating)}/5 · {rating.count} guest reviews</span></div>
+            <div className="footer-rating"><span className="stars" aria-hidden="true">★★★★★</span><span>{`${formatRating(rating.rating)}/5 · ${rating.count} guest reviews`}</span></div>
             <div className="socials">
               <a href={site.instagram || 'https://www.instagram.com/canyoningbali/?hl=en'} target="_blank" rel="noopener noreferrer" aria-label="Instagram"><Icon name="instagram" /></a>
               <a href={site.facebook || 'https://www.facebook.com/canyoningbali/'} target="_blank" rel="noopener noreferrer" aria-label="Facebook"><Icon name="facebook" /></a>

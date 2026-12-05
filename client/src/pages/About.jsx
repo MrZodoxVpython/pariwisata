@@ -35,7 +35,7 @@ export default function About() {
           <div className="media-stack">
             <img className="media-main" src="/assets/tours/samba.webp" width="934" height="1400" alt="A canyoning guide rappelling down a tall jungle waterfall in Bali" loading="lazy" style={{ objectPosition: 'center 20%' }} />
             <img className="media-secondary" src="https://images.pexels.com/photos/4534200/pexels-photo-4534200.jpeg?auto=compress&cs=tinysrgb&w=800" width="800" height="600" alt="A canyoning guide rappelling beside a waterfall" loading="lazy" />
-            <div className="stat-float"><span className="stars" aria-hidden="true">★★★★★</span><strong>{formatRating(rating.rating)}/5</strong><span>from {rating.count} guest reviews</span></div>
+            <div className="stat-float"><span className="stars" aria-hidden="true">★★★★★</span><strong>{formatRating(rating.rating)}/5</strong><span>{`from ${rating.count} guest reviews`}</span></div>
           </div>
           <div className="why-copy">
             <span className="kicker">More than a tour</span>
