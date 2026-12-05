@@ -202,7 +202,10 @@ export default function Settings() {
                   ))}
                 </ul>
               ) : (
-                <p className="admin-muted">No review text returned by Google for this place.</p>
+                <p className="admin-note">
+                  Google returned the rating but no review text for this place. The site will show
+                  the Google rating and fall back to the curated reviews below — nothing breaks.
+                </p>
               )}
             </div>
           ) : null}

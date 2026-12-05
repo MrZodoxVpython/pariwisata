@@ -514,23 +514,30 @@ export default function Home() {
               <strong>{formatRating(rating.rating)}</strong>
               <div><span className="stars" aria-hidden="true">★★★★★</span><span>from {rating.count} guest reviews</span></div>
             </div>
-            {rating.live ? (
+            {rating.liveReviews ? (
               <div className="rating-bars-note">
                 <span>Rating and reviews from Google Maps. Ordered by relevance.</span>
               </div>
             ) : (
-              <div className="rating-bars" aria-hidden="true">
-                {[5, 4, 3, 2, 1].map((score) => {
-                  const share = reviews.length
-                    ? Math.round((reviews.filter((r) => r.rating === score).length / reviews.length) * 100)
-                    : 0;
-                  return (
-                    <div className="rating-bar" key={score}>
-                      <span>{score}</span><span className="bar"><i style={{ width: `${share}%` }} /></span><span>{share}%</span>
-                    </div>
-                  );
-                })}
-              </div>
+              <>
+                {rating.live ? (
+                  <div className="rating-bars-note">
+                    <span>Rating from Google Maps. Guest stories below are collected by our team.</span>
+                  </div>
+                ) : null}
+                <div className="rating-bars" aria-hidden="true">
+                  {[5, 4, 3, 2, 1].map((score) => {
+                    const share = reviews.length
+                      ? Math.round((reviews.filter((r) => r.rating === score).length / reviews.length) * 100)
+                      : 0;
+                    return (
+                      <div className="rating-bar" key={score}>
+                        <span>{score}</span><span className="bar"><i style={{ width: `${share}%` }} /></span><span>{share}%</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
             <div className="rating-cta">
               <span>{rating.live ? 'Verified on Google Maps' : 'Guest reviews collected by our team'}</span>
@@ -538,7 +545,7 @@ export default function Home() {
             </div>
           </div>
           <div className="review-grid" id="reviewGrid">
-            {rating.live
+            {rating.liveReviews
               ? content.google.reviews.map((review) => (
                   <article className="review" key={review.id} data-reveal>
                     <div className="review-top">
@@ -574,7 +581,7 @@ export default function Home() {
                   </article>
                 ))}
           </div>
-          {rating.live ? (
+          {rating.liveReviews ? (
             <p className="review-attribution">
               Ratings and reviews powered by <a href={rating.mapsUri} target="_blank" rel="noopener noreferrer">Google Maps</a>. Reviews are ordered by relevance.
             </p>

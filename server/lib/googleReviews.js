@@ -55,22 +55,27 @@ export async function resolvePlaceId(apiKey, textQuery) {
 }
 
 function shape(place) {
+  const reviews = (place.reviews || []).map((review) => ({
+    id: review.name,
+    author: review.authorAttribution?.displayName || 'Google user',
+    authorPhoto: review.authorAttribution?.photoUri || null,
+    authorUri: review.authorAttribution?.uri || null,
+    rating: review.rating ?? 5,
+    text: review.text?.text || review.originalText?.text || '',
+    relativeDate: review.relativePublishTimeDescription || '',
+    publishedAt: review.publishTime || null,
+    mapsUri: review.googleMapsUri || null,
+  }));
+
   return {
     name: place.displayName?.text || 'Canyoning Bali',
     rating: place.rating ?? null,
     count: place.userRatingCount ?? 0,
     mapsUri: place.googleMapsUri || null,
-    reviews: (place.reviews || []).map((review) => ({
-      id: review.name,
-      author: review.authorAttribution?.displayName || 'Google user',
-      authorPhoto: review.authorAttribution?.photoUri || null,
-      authorUri: review.authorAttribution?.uri || null,
-      rating: review.rating ?? 5,
-      text: review.text?.text || review.originalText?.text || '',
-      relativeDate: review.relativePublishTimeDescription || '',
-      publishedAt: review.publishTime || null,
-      mapsUri: review.googleMapsUri || null,
-    })),
+    // Google can return a rating while withholding the review text entirely.
+    // The client uses this to fall back to the curated reviews.
+    hasReviews: reviews.length > 0,
+    reviews,
   };
 }
 
