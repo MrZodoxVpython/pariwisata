@@ -4,13 +4,10 @@ import { localizeTour, localizeFaq, localizeArticle, localizeGuide } from '../li
 import { useRating, formatRating } from '../lib/useRating';
 import Icon from '../components/Icon';
 import {
-  addDays,
-  addMonthsISO,
   articleDate,
   articleExcerpt,
   articleImage,
   formatMoney,
-  localISO,
   photoUrl,
   tourImage,
 } from '../lib/format';
@@ -124,9 +121,6 @@ export default function Home() {
   const [filter, setFilter] = useState('all');
   const [heroIndex, setHeroIndex] = useState(0);
   const [showCompare, setShowCompare] = useState(false);
-  const [quickTour, setQuickTour] = useState('');
-  const [quickDate, setQuickDate] = useState('');
-  const [quickPeople, setQuickPeople] = useState('2');
 
   const tours = useMemo(
     () => content.tours.map((tour) => localizeTour(tour, language)),
@@ -217,38 +211,12 @@ export default function Home() {
     [tours, filter]
   );
 
-  const quickCapacity = Math.min(
-    tours.find((tour) => tour.id === quickTour)?.dailyCapacity || 8,
-    15
-  );
-
-  useEffect(() => {
-    setQuickTour((current) => current || tours[0]?.id || '');
-  }, [tours]);
-
-  useEffect(() => {
-    setQuickPeople((current) => String(Math.min(Number(current) || 2, quickCapacity)));
-  }, [quickCapacity]);
-
-  useEffect(() => {
-    const today = localISO();
-    setQuickDate((current) => current || addDays(today, 1));
-  }, []);
-
   useEffect(() => {
     const timer = setInterval(() => {
       setHeroIndex((current) => (current + 1) % HERO_SLIDES.length);
     }, 5000);
     return () => clearInterval(timer);
   }, []);
-
-  const onSubmitQuick = (event) => {
-    event.preventDefault();
-    openBooking(quickTour || tours[0]?.id || '', { date: quickDate, people: quickPeople });
-  };
-
-  const today = localISO();
-  const maxDate = addMonthsISO(today, 12);
 
   const onSubmitContact = (event) => {
     event.preventDefault();
@@ -286,42 +254,6 @@ export default function Home() {
               <a className="btn btn-primary" href="#adventures">Explore canyons <Icon name="arrow" /></a>
             </div>
           </div>
-          <aside className="hero-card" aria-label="Quick availability check">
-            <div className="hero-card-head">
-              <span className="kicker">Plan your day</span>
-              <h2>Check availability</h2>
-              <p>Deposit or pay in full. Demo checkout.</p>
-            </div>
-            <form className="quick-form" id="quickForm" onSubmit={onSubmitQuick}>
-              <div className="field">
-                <label htmlFor="quickTour">Canyon</label>
-                <select id="quickTour" name="quickTour" value={quickTour} onChange={(event) => setQuickTour(event.target.value)}>
-                  {tours.map((tour) => (
-                    <option key={tour.id} value={tour.id}>{tour.name} — {tour.level}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="quick-grid">
-                <div className="field">
-                  <label htmlFor="quickDate">Date</label>
-                  <input id="quickDate" name="quickDate" type="date" required min={today} max={maxDate} value={quickDate} onChange={(event) => setQuickDate(event.target.value)} />
-                </div>
-                <div className="field">
-                  <label htmlFor="quickPeople">Guests</label>
-                  <select id="quickPeople" name="quickPeople" value={quickPeople} onChange={(event) => setQuickPeople(event.target.value)}>
-                    {Array.from({ length: quickCapacity }, (_, index) => index + 1).map((count) => (
-                      <option key={count} value={count}>{count} {count === 1 ? 'guest' : 'guests'}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <button className="btn btn-primary" type="submit">Check availability <Icon name="arrow" /></button>
-              <div className="hero-card-foot">
-                <span>From <strong data-money="1750000">{formatMoney(1750000, currency)}</strong> / person</span>
-                <span className="mini-rating">★ {formatRating(rating.rating)}</span>
-              </div>
-            </form>
-          </aside>
         </div>
       </section>
 
