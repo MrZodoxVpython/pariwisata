@@ -89,6 +89,7 @@ export default function Navbar() {
                 <option value="USD">USD</option>
                 <option value="EUR">EUR</option>
                 <option value="AUD">AUD</option>
+                <option value="CNY">CNY</option>
               </select>
             </div>
             <button

@@ -1,4 +1,4 @@
-export const RATES = { IDR: 1, USD: 0.000062, EUR: 0.000057, AUD: 0.000094 };
+export const RATES = { IDR: 1, USD: 0.000062, EUR: 0.000057, AUD: 0.000094, CNY: 0.00044 };
 
 const moneyFormatters = {};
 
