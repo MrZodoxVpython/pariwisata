@@ -8,7 +8,8 @@ import { getAvailability } from '../lib/availability.js';
 import { queueNotification } from '../lib/notifications.js';
 
 const router = Router();
-const MAX_PEOPLE = 8;
+// Hard ceiling for a single request; the real limit is each tour's daily_capacity.
+const MAX_PEOPLE = 50;
 
 function validateBookingBody(body) {
   const errors = [];

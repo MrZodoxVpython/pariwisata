@@ -1,3 +1,5 @@
+import { ZH_DICTIONARY } from './i18n.zh.js';
+
 // -----------------------------------------------------------------------------
 // Lightweight English -> Indonesian dictionary for the public website UI.
 //
@@ -77,11 +79,11 @@ export const ID_DICTIONARY = {
   'North Bali · Local guides': 'Bali Utara · Pemandu lokal',
   'Canyoning in Bali,': 'Canyoning di Bali,',
   'beyond the ordinary.': 'lebih dari biasa.',
-  'Rappel waterfalls, slide through jungle pools and explore hidden canyons with local guides who know every route. Beginner-friendly options, maximum 8 guests.': 'Turun air terjun dengan tali, meluncur di kolam hutan, dan jelajahi canyon tersembunyi bersama pemandu lokal yang hafal setiap rute. Cocok untuk pemula, maksimal 8 tamu.',
+  'Rappel waterfalls, slide through jungle pools and explore hidden canyons with local guides who know every route. Beginner-friendly options and small groups.': 'Turun air terjun dengan tali, meluncur di kolam hutan, dan jelajahi canyon tersembunyi bersama pemandu lokal yang hafal setiap rute. Cocok untuk pemula, maksimal 8 tamu.',
   'Explore canyons': 'Jelajahi canyon',
   '4.9/5 · 312 reviews': '4.9/5 · 312 ulasan',
   'Free cancellation 48h': 'Pembatalan gratis 48 jam',
-  'Max 8 guests': 'Maks 8 tamu',
+  'Small groups': 'Grup kecil',
   'Hotel pickup': 'Antar-jemput hotel',
   'Quick availability check': 'Cek ketersediaan cepat',
   'Plan your day': 'Rencanakan harimu',
@@ -123,6 +125,8 @@ export const ID_DICTIONARY = {
   'Compare at a glance': 'Bandingkan sekilas',
   'Which canyon is right for you?': 'Canyon mana yang cocok untukmu?',
   'Swipe to compare on mobile →': 'Geser untuk membandingkan di ponsel →',
+  'Compare canyons': 'Bandingkan canyon',
+  'Hide comparison': 'Sembunyikan perbandingan',
   'Comparison of Egar, Maboya, Samba and Aling canyoning tours': 'Perbandingan tur canyoning Egar, Maboya, Samba, dan Aling',
   'Level': 'Level',
   'Duration': 'Durasi',
@@ -310,7 +314,7 @@ export const ID_DICTIONARY = {
   'About Canyoning Bali': 'Tentang Canyoning Bali',
   'Talk to a guide': 'Hubungi pemandu',
   'Local guides who know every route.': 'Pemandu lokal yang hafal setiap rute.',
-  'Canyoning Bali is a small team of local guides based in North Bali. We have been exploring these canyons since 2016 and we keep groups small — a maximum of eight guests — so every descent feels personal and safe.': 'Canyoning Bali adalah tim kecil pemandu lokal yang berbasis di Bali Utara. Kami menjelajahi canyon-canyon ini sejak 2016 dan menjaga grup tetap kecil — maksimal delapan tamu — agar setiap penurunan terasa personal dan aman.',
+  'Canyoning Bali is a small team of local guides based in North Bali. We have been exploring these canyons since 2016 and we keep groups small so every descent feels personal and safe.': 'Canyoning Bali adalah tim kecil pemandu lokal yang berbasis di Bali Utara. Kami menjelajahi canyon-canyon ini sejak 2016 dan menjaga grup tetap kecil — maksimal delapan tamu — agar setiap penurunan terasa personal dan aman.',
 
   // ---- 404 ----
   'This trail does not exist.': 'Jejak ini tidak ada.',
@@ -535,9 +539,20 @@ const ID_PREFIXES = [
   ['Swim: ', 'Renang: '],
 ];
 
+const ZH_PREFIXES = [
+  ['Min age ', '最低年龄 '],
+  ['Swim: ', '游泳: '],
+];
+
 // Returns a translator bound to the given language code.
 export function createTranslator(lang) {
-  const dict = lang === 'id' ? ID_DICTIONARY : null;
+  const dict = lang === 'id' ? ID_DICTIONARY : lang === 'zh' ? ZH_DICTIONARY : null;
+  const prefixes = lang === 'id' ? ID_PREFIXES : lang === 'zh' ? ZH_PREFIXES : null;
+  const guestWord = lang === 'id' ? 'tamu' : '位客人';
+  const stepTemplate =
+    lang === 'id'
+      ? (n, label) => `Langkah ${n} dari 3: ${label}`
+      : (n, label) => `第 ${n} 步，共 3 步：${label}`;
   return function translate(text) {
     if (!dict || !text) return text;
     const key = text.trim();
@@ -545,14 +560,14 @@ export function createTranslator(lang) {
     let hit = dict[key];
     if (!hit) {
       const guests = /^(\d+) guests?$/.exec(key);
-      if (guests) hit = `${guests[1]} tamu`;
+      if (guests) hit = `${guests[1]} ${guestWord}`;
     }
     if (!hit) {
       const step = /^Step (\d+) of 3: (.+)$/.exec(key);
-      if (step) hit = `Langkah ${step[1]} dari 3: ${dict[step[2]] || step[2]}`;
+      if (step) hit = stepTemplate(step[1], dict[step[2]] || step[2]);
     }
     if (!hit) {
-      for (const [from, to] of ID_PREFIXES) {
+      for (const [from, to] of prefixes) {
         if (key.startsWith(from)) {
           hit = to + key.slice(from.length);
           break;

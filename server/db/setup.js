@@ -105,10 +105,11 @@ async function seed() {
           id, name, short, level, level_key, badge, badge_class, duration,
           min_age, max_weight, swim, jumps, slides, group_size, price, image,
           gallery_ids, best_for, long_description, itinerary, inclusions,
-          exclusions, requirements, bring, meeting, cancellation, sort_order
+          exclusions, requirements, bring, meeting, cancellation, sort_order,
+          daily_capacity
         ) values (
           $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
-          $20::jsonb,$21,$22,$23,$24,$25,$26,$27
+          $20::jsonb,$21,$22,$23,$24,$25,$26,$27,$28
         )
         on conflict (id) do update set
           name = excluded.name,
@@ -137,6 +138,7 @@ async function seed() {
           meeting = excluded.meeting,
           cancellation = excluded.cancellation,
           sort_order = excluded.sort_order,
+          daily_capacity = excluded.daily_capacity,
           active = true,
           updated_at = now()`,
         [
@@ -167,6 +169,7 @@ async function seed() {
           tour.meeting,
           tour.cancellation,
           index,
+          tour.dailyCapacity ?? 8,
         ]
       );
     }

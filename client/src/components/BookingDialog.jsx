@@ -5,8 +5,7 @@ import { useApp, useSite } from '../context/AppContext';
 import api from '../lib/api';
 import { addDays, formatMoney, localISO, tourImage } from '../lib/format';
 
-const peopleOptions = Array.from({ length: 8 }, (_, index) => index + 1);
-const MAX_PEOPLE = 8;
+const MAX_PEOPLE = 50;
 
 function depositOf(total) {
   return Math.round((total * 0.25) / 1000) * 1000;
@@ -81,6 +80,11 @@ export default function BookingDialog() {
 
   const tour = tours.find((item) => item.id === tourId) || tours[0];
   const pickup = pickups.find((item) => item.id === pickupId) || pickups[0];
+  const maxPeople = Math.min(tour?.dailyCapacity || 8, MAX_PEOPLE);
+  const peopleOptions = useMemo(
+    () => Array.from({ length: maxPeople }, (_, index) => index + 1),
+    [maxPeople]
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -111,6 +115,11 @@ export default function BookingDialog() {
 
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
+  // Keep the guest count within the selected canyon's daily capacity.
+  useEffect(() => {
+    setPeople((current) => Math.min(Math.max(1, current), maxPeople));
+  }, [maxPeople]);
+
   const totals = useMemo(() => {
     const price = Number(tour?.price) || 0;
     const subtotal = price * people;
@@ -134,7 +143,7 @@ export default function BookingDialog() {
       if (!tour) return fail('tour', 'Choose a canyon.');
       if (!date) return fail('date', 'Choose your preferred date.');
       if (date < localISO()) return fail('date', 'Choose a date from today onwards.');
-      if (!people || people > MAX_PEOPLE) return fail('people', 'Choose between 1 and 8 guests.');
+      if (!people || people > maxPeople) return fail('people', `Choose between 1 and ${maxPeople} guests.`);
       if (!pickup) return fail('pickup', 'Choose a pickup area.');
     }
     if (target === 2) {

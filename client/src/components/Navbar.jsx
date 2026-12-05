@@ -93,12 +93,14 @@ export default function Navbar() {
               type="button"
               className="lang-toggle"
               onClick={toggleLanguage}
-              aria-label={language === 'id' ? 'Switch to English' : 'Switch to Indonesian'}
-              title={language === 'id' ? 'Switch to English' : 'Switch to Indonesian'}
+              aria-label="Change language"
+              title="Change language"
             >
               <span className={language === 'en' ? 'active' : undefined} data-no-translate>EN</span>
               <span className="lang-sep" aria-hidden="true" data-no-translate>/</span>
               <span className={language === 'id' ? 'active' : undefined} data-no-translate>ID</span>
+              <span className="lang-sep" aria-hidden="true" data-no-translate>/</span>
+              <span className={language === 'zh' ? 'active' : undefined} data-no-translate>中文</span>
             </button>
             <a className="topbar-link" href={whatsappHref} target="_blank" rel="noopener noreferrer">
               WhatsApp us <Icon name="arrow" />

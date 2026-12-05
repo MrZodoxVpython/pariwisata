@@ -6,6 +6,7 @@ import { formatMoney, tourImage } from '../lib/format';
 export default function Packages() {
   const { content, currency, openBooking, openTourDetail, openQuiz } = useApp();
   const [filter, setFilter] = useState('all');
+  const [showCompare, setShowCompare] = useState(false);
   const tours = content.tours;
   const list = useMemo(
     () => tours.filter((tour) => filter === 'all' || tour.levelKey === filter),
@@ -73,29 +74,42 @@ export default function Packages() {
 
       <section className="page-section alt">
         <div className="wrap">
-          <div className="section-head">
-            <div><span className="kicker">Compare at a glance</span><h2>Which canyon is right for you?</h2></div>
-            <p>Swipe to compare on mobile →</p>
+          <div className="compare-toggle-row">
+            <button
+              className="btn btn-ghost"
+              type="button"
+              aria-expanded={showCompare}
+              aria-controls="compareBlock"
+              onClick={() => setShowCompare((current) => !current)}
+            >
+              {showCompare ? 'Hide comparison' : 'Compare canyons'} <Icon name="chevron" className={`icon compare-chevron${showCompare ? ' open' : ''}`} />
+            </button>
           </div>
-          <div className="compare-wrap">
-            <table className="compare-table">
-              <thead><tr><th scope="col">Canyon</th>{tours.map((tour) => <th scope="col" key={tour.id}>{tour.name.replace(' Canyon', '')}</th>)}</tr></thead>
-              <tbody>
-                {[
-                  ['Level', (tour) => tour.level],
-                  ['Duration', (tour) => tour.duration],
-                  ['Minimum age', (tour) => `${tour.minAge}+`],
-                  ['Swimming', (tour) => tour.swim],
-                  ['Jumps', (tour) => tour.jumps],
-                  ['Natural slides', (tour) => tour.slides],
-                  ['Group size', (tour) => tour.group],
-                  ['Best for', (tour) => tour.bestFor],
-                  ['Price / person', (tour) => <span className="price-cell">{formatMoney(tour.price, currency)}</span>],
-                ].map(([label, render]) => (
-                  <tr key={label}><th scope="row">{label}</th>{tours.map((tour) => <td key={tour.id}>{render(tour)}</td>)}</tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="compare-block" id="compareBlock" hidden={!showCompare}>
+            <div className="section-head">
+              <div><span className="kicker">Compare at a glance</span><h2>Which canyon is right for you?</h2></div>
+              <p>Swipe to compare on mobile →</p>
+            </div>
+            <div className="compare-wrap">
+              <table className="compare-table">
+                <thead><tr><th scope="col">Canyon</th>{tours.map((tour) => <th scope="col" key={tour.id}>{tour.name.replace(' Canyon', '')}</th>)}</tr></thead>
+                <tbody>
+                  {[
+                    ['Level', (tour) => tour.level],
+                    ['Duration', (tour) => tour.duration],
+                    ['Minimum age', (tour) => `${tour.minAge}+`],
+                    ['Swimming', (tour) => tour.swim],
+                    ['Jumps', (tour) => tour.jumps],
+                    ['Natural slides', (tour) => tour.slides],
+                    ['Group size', (tour) => tour.group],
+                    ['Best for', (tour) => tour.bestFor],
+                    ['Price / person', (tour) => <span className="price-cell">{formatMoney(tour.price, currency)}</span>],
+                  ].map(([label, render]) => (
+                    <tr key={label}><th scope="row">{label}</th>{tours.map((tour) => <td key={tour.id}>{render(tour)}</td>)}</tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>

@@ -45,7 +45,7 @@ export function AppProvider({ children }) {
   });
   const [language, setLanguageState] = useState(() => {
     const saved = readStored('cb_lang', 'en');
-    return saved === 'id' ? 'id' : 'en';
+    return saved === 'id' || saved === 'zh' ? saved : 'en';
   });
 
   const loadContent = useCallback(async () => {
@@ -86,7 +86,7 @@ export function AppProvider({ children }) {
   }, []);
 
   const setLanguage = useCallback((next) => {
-    const value = next === 'id' ? 'id' : 'en';
+    const value = next === 'id' || next === 'zh' ? next : 'en';
     setLanguageState(value);
     try {
       localStorage.setItem('cb_lang', value);
@@ -97,7 +97,7 @@ export function AppProvider({ children }) {
 
   const toggleLanguage = useCallback(() => {
     setLanguageState((current) => {
-      const value = current === 'id' ? 'en' : 'id';
+      const value = current === 'en' ? 'id' : current === 'id' ? 'zh' : 'en';
       try {
         localStorage.setItem('cb_lang', value);
       } catch (err) {

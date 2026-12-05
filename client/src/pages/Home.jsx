@@ -125,6 +125,7 @@ export default function Home() {
   const site = useSite();
   const [filter, setFilter] = useState('all');
   const [heroIndex, setHeroIndex] = useState(0);
+  const [showCompare, setShowCompare] = useState(false);
   const [quickTour, setQuickTour] = useState('');
   const [quickDate, setQuickDate] = useState('');
   const [quickPeople, setQuickPeople] = useState('2');
@@ -143,9 +144,18 @@ export default function Home() {
     [tours, filter]
   );
 
+  const quickCapacity = Math.min(
+    tours.find((tour) => tour.id === quickTour)?.dailyCapacity || 8,
+    15
+  );
+
   useEffect(() => {
     setQuickTour((current) => current || tours[0]?.id || '');
   }, [tours]);
+
+  useEffect(() => {
+    setQuickPeople((current) => String(Math.min(Number(current) || 2, quickCapacity)));
+  }, [quickCapacity]);
 
   useEffect(() => {
     const today = localISO();
@@ -198,15 +208,14 @@ export default function Home() {
           <div className="hero-copy">
             <span className="eyebrow">North Bali · Local guides</span>
             <h1 id="heroTitle">Canyoning in Bali,<br />beyond the ordinary.</h1>
-            <p>Rappel waterfalls, slide through jungle pools and explore hidden canyons with local guides who know every route. Beginner-friendly options, maximum 8 guests.</p>
+            <p>Rappel waterfalls, slide through jungle pools and explore hidden canyons with local guides who know every route. Beginner-friendly options and small groups.</p>
             <div className="hero-actions">
-              <button className="btn btn-primary" type="button" onClick={() => openBooking()}>Check availability <Icon name="arrow" /></button>
-              <a className="btn btn-outline" href="#adventures">Explore canyons</a>
+              <a className="btn btn-primary" href="#adventures">Explore canyons <Icon name="arrow" /></a>
             </div>
             <div className="hero-proof">
               <span><Icon name="star" /> 4.9/5 · 312 reviews</span>
               <span><Icon name="check" /> Free cancellation 48h</span>
-              <span><Icon name="users" /> Max 8 guests</span>
+              <span><Icon name="users" /> Small groups</span>
               <span><Icon name="pin" /> Hotel pickup</span>
             </div>
           </div>
@@ -233,7 +242,7 @@ export default function Home() {
                 <div className="field">
                   <label htmlFor="quickPeople">Guests</label>
                   <select id="quickPeople" name="quickPeople" value={quickPeople} onChange={(event) => setQuickPeople(event.target.value)}>
-                    {Array.from({ length: 8 }, (_, index) => index + 1).map((count) => (
+                    {Array.from({ length: quickCapacity }, (_, index) => index + 1).map((count) => (
                       <option key={count} value={count}>{count} {count === 1 ? 'guest' : 'guests'}</option>
                     ))}
                   </select>
@@ -258,6 +267,33 @@ export default function Home() {
           <div className="trust-item"><span className="trust-icon"><Icon name="camera" /></span><div><b>Photos included</b><small>Edited memories of your day</small></div></div>
         </div>
       </div>
+
+      {/* LEARN MORE */}
+      <section className="section learn-section" id="learn-more" aria-labelledby="learnTitle">
+        <div className="wrap">
+          <div className="section-head" data-reveal>
+            <div><span className="kicker">Good to know</span><h2 id="learnTitle">Learn more about our canyoning Bali tour.</h2></div>
+            <div className="head-side">
+              <p>New to canyoning? Here is everything you need to know about the day, who can join and what is included.</p>
+            </div>
+          </div>
+          <div className="learn-grid" data-reveal>
+            {LEARN_CARDS.map((card) => (
+              <article className="learn-card" key={card.title}>
+                <span className="learn-icon"><Icon name={card.icon} /></span>
+                <h3>{card.title}</h3>
+                <p>{card.body}</p>
+              </article>
+            ))}
+          </div>
+          <div className="learn-foot" data-reveal>
+            <span><b>Still have questions about the tour?</b> We usually reply within 15 minutes during opening hours, 08:00–20:00 WITA.</span>
+            <div className="learn-foot-actions">
+              <a className="btn btn-outline btn-sm" href={site.whatsapp || `https://wa.me/${site.phoneHref}`} target="_blank" rel="noopener noreferrer">Ask on WhatsApp <Icon name="wa" /></a>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* ADVENTURES */}
       <section className="section" id="adventures">
@@ -321,7 +357,18 @@ export default function Home() {
             <span><b>Traveling with a group of 6–10?</b> We can arrange a private canyon day around your group.</span>
             <button className="btn btn-ghost btn-sm" type="button" onClick={() => openBooking()}>Ask for a private quote <Icon name="arrow" /></button>
           </div>
-          <div className="compare-block" data-reveal>
+          <div className="compare-toggle-row" data-reveal>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              aria-expanded={showCompare}
+              aria-controls="compareBlock"
+              onClick={() => setShowCompare((current) => !current)}
+            >
+              {showCompare ? 'Hide comparison' : 'Compare canyons'} <Icon name="chevron" className={`icon compare-chevron${showCompare ? ' open' : ''}`} />
+            </button>
+          </div>
+          <div className="compare-block" id="compareBlock" hidden={!showCompare}>
             <div className="compare-head">
               <div><span className="kicker">Compare at a glance</span><h3>Which canyon is right for you?</h3></div>
               <p>Swipe to compare on mobile →</p>
@@ -373,7 +420,7 @@ export default function Home() {
               <div className="benefit"><span className="benefit-icon"><Icon name="mountain" /></span><div><b>Adventure for your level</b><p>Beginner-friendly routes, optional jumps and more challenging canyons for confident adventurers.</p></div></div>
             </div>
             <div className="promise-row">
-              <span><Icon name="check" /> Max 8 guests</span>
+              <span><Icon name="check" /> Small groups</span>
               <span><Icon name="check" /> 1:4 guide ratio</span>
               <span><Icon name="check" /> No hidden fees</span>
               <span><Icon name="check" /> Photos included</span>
@@ -413,34 +460,6 @@ export default function Home() {
             <article className="step"><div className="step-no">01</div><h3>Choose your canyon</h3><p>Compare difficulty, duration and inclusions. Use our 30-second quiz if you are not sure which route fits.</p><small>2 minutes</small></article>
             <article className="step"><div className="step-no">02</div><h3>Check availability</h3><p>Send your date and group size. We reply within 15 minutes during business hours, 08:00–20:00 WITA.</p><small>15-minute reply</small></article>
             <article className="step"><div className="step-no">03</div><h3>Confirm &amp; go</h3><p>Review your trip, then secure it with a 25% deposit or pay in full. Card, bank transfer and QRIS are available in the demo checkout.</p><small>Demo payment gateway</small></article>
-          </div>
-        </div>
-      </section>
-
-      {/* LEARN MORE */}
-      <section className="section learn-section" id="learn-more" aria-labelledby="learnTitle">
-        <div className="wrap">
-          <div className="section-head" data-reveal>
-            <div><span className="kicker">Good to know</span><h2 id="learnTitle">Learn more about our canyoning Bali tour.</h2></div>
-            <div className="head-side">
-              <p>New to canyoning? Here is everything you need to know about the day, who can join and what is included.</p>
-              <button className="btn btn-ghost btn-sm" type="button" onClick={() => openBooking()}>Check availability <Icon name="arrow" /></button>
-            </div>
-          </div>
-          <div className="learn-grid" data-reveal>
-            {LEARN_CARDS.map((card) => (
-              <article className="learn-card" key={card.title}>
-                <span className="learn-icon"><Icon name={card.icon} /></span>
-                <h3>{card.title}</h3>
-                <p>{card.body}</p>
-              </article>
-            ))}
-          </div>
-          <div className="learn-foot" data-reveal>
-            <span><b>Still have questions about the tour?</b> We usually reply within 15 minutes during opening hours, 08:00–20:00 WITA.</span>
-            <div className="learn-foot-actions">
-              <a className="btn btn-outline btn-sm" href={site.whatsapp || `https://wa.me/${site.phoneHref}`} target="_blank" rel="noopener noreferrer">Ask on WhatsApp <Icon name="wa" /></a>
-            </div>
           </div>
         </div>
       </section>
@@ -667,8 +686,8 @@ export default function Home() {
               <p>Tell us your date and which canyon caught your eye. We will take care of the rest.</p>
             </div>
             <div className="final-actions">
-              <button className="btn btn-primary" type="button" onClick={() => openBooking()}>Check availability <Icon name="arrow" /></button>
               <a className="btn btn-outline" href={site.whatsapp || `https://wa.me/${site.phoneHref}`} target="_blank" rel="noopener noreferrer"><Icon name="wa" /> WhatsApp us</a>
+              <button className="btn btn-primary" type="button" onClick={() => openBooking()}>Check availability <Icon name="arrow" /></button>
               <small>Deposit or pay in full · Reply within 15 min</small>
             </div>
           </div>

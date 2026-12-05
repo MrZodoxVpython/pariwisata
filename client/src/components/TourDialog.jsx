@@ -114,15 +114,15 @@ export default function TourDialog() {
               <p className="tour-video-note">A look at a real canyoning day with our guides. Video plays from YouTube.</p>
             </div>
             <h3>Your day, step by step</h3>
-            <ol className="timeline" id="tourItinerary">
-              {(tour.itinerary || []).map((item) => (
-                <li key={item.time + item.title}>
-                  <time>{item.time}</time>
-                  <b>{item.title}</b>
+            {tour.long && <p className="tour-long">{tour.long}</p>}
+            <div className="itinerary" id="tourItinerary">
+              {(tour.itinerary || []).map((item, index) => (
+                <details className="itinerary-step" key={item.time + item.title} open={index === 0}>
+                  <summary><time>{item.time}</time><b>{item.title}</b><Icon name="chevron" className="icon itinerary-chevron" /></summary>
                   <p>{item.text}</p>
-                </li>
+                </details>
               ))}
-            </ol>
+            </div>
             <div className="tour-cols">
               <div><h3>What's included</h3><ul id="tourInclusions">{(tour.inclusions || []).map((item) => <li key={item}>{item}</li>)}</ul></div>
               <div><h3>Not included</h3><ul id="tourExclusions" className="no">{(tour.exclusions || []).map((item) => <li key={item}>{item}</li>)}</ul></div>
@@ -137,8 +137,10 @@ export default function TourDialog() {
             <span className="from">From</span>
             <strong id="tourPrice">{formatMoney(tour.price, currency)}</strong>
             <small>per person · pickup available</small>
-            <button className="btn btn-primary" type="button" id="tourBookBtn" onClick={() => { closeTourDetail(); openBooking(tour.id); }}>Check availability <Icon name="arrow" /></button>
-            <a className="btn btn-ghost" id="tourWaBtn" href={whatsappHref} target="_blank" rel="noopener noreferrer"><Icon name="wa" /> Ask a question</a>
+            <div className="tour-actions">
+              <a className="btn btn-wa" id="tourWaBtn" href={whatsappHref} target="_blank" rel="noopener noreferrer"><Icon name="wa" /> WhatsApp</a>
+              <button className="btn btn-primary" type="button" id="tourBookBtn" onClick={() => { closeTourDetail(); openBooking(tour.id); }}>Check availability <Icon name="arrow" /></button>
+            </div>
             <div className="tour-aside-note">Deposit or pay in full · Free cancellation 48h</div>
           </aside>
         </div>

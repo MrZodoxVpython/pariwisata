@@ -15,6 +15,7 @@ export function serializeTour(row) {
     jumps: row.jumps,
     slides: row.slides,
     group: row.group_size,
+    dailyCapacity: Number(row.daily_capacity ?? 8),
     price: Number(row.price),
     image: row.image,
     galleryIds: row.gallery_ids || [],

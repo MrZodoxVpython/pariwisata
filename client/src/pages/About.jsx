@@ -35,14 +35,14 @@ export default function About() {
           <div className="why-copy">
             <span className="kicker">More than a tour</span>
             <h2>Local guides who know every route.</h2>
-            <p className="lead">Canyoning Bali is a small team of local guides based in North Bali. We have been exploring these canyons since 2016 and we keep groups small — a maximum of eight guests — so every descent feels personal and safe.</p>
+            <p className="lead">Canyoning Bali is a small team of local guides based in North Bali. We have been exploring these canyons since 2016 and we keep groups small so every descent feels personal and safe.</p>
             <div className="benefits">
               <div className="benefit"><span className="benefit-icon"><Icon name="pin" /></span><div><b>Local knowledge</b><p>Guides who grew up around these canyons, know the water and read the conditions before every descent.</p></div></div>
               <div className="benefit"><span className="benefit-icon"><Icon name="shield" /></span><div><b>Guidance at every step</b><p>Clear briefing, patient instruction and a guide close by from the first rappel to the last slide.</p></div></div>
               <div className="benefit"><span className="benefit-icon"><Icon name="mountain" /></span><div><b>Adventure for your level</b><p>Beginner-friendly routes, optional jumps and more challenging canyons for confident adventurers.</p></div></div>
             </div>
             <div className="promise-row">
-              <span><Icon name="check" /> Max 8 guests</span>
+              <span><Icon name="check" /> Small groups</span>
               <span><Icon name="check" /> 1:4 guide ratio</span>
               <span><Icon name="check" /> No hidden fees</span>
               <span><Icon name="check" /> Photos included</span>
