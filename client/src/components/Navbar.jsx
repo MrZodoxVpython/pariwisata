@@ -13,7 +13,7 @@ const navLinks = [
   { section: 'articles', label: 'Articles' },
 ];
 
-const LOGO = 'https://i.ibb.co.com/7tT2vxbG/CANYONING-BALI-Photoroom.png';
+const LOGO = '/assets/canyoning-bali-logo.png';
 
 export default function Navbar() {
   const site = useSite();

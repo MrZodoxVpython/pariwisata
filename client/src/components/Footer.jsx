@@ -3,7 +3,7 @@ import { useApp, useSite } from '../context/AppContext';
 import { useRating, formatRating } from '../lib/useRating';
 import Icon from './Icon';
 
-const LOGO = 'https://canyoningbali.id/wp-content/uploads/2019/03/CANYONING-BALI.png';
+const LOGO = '/assets/canyoning-bali-logo.png';
 
 export default function Footer() {
   const site = useSite();
