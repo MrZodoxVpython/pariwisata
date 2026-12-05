@@ -310,13 +310,13 @@ export default function Home() {
             <button className={`chip${filter === 'beginner' ? ' active' : ''}`} type="button" onClick={() => setFilter('beginner')}>Beginner</button>
             <button className={`chip${filter === 'intermediate' ? ' active' : ''}`} type="button" onClick={() => setFilter('intermediate')}>Intermediate</button>
           </div>
-          <div className="package-grid" id="packageGrid">
+          <div className="package-grid" id="packageGrid" data-cols={filteredTours.length >= 4 ? 4 : 2}>
             {filteredTours.map((tour) => (
               <article className="package" key={tour.id} data-reveal>
                 <div className="package-media">
                   <img
                     src={tourImage(tour, 1200)}
-                    sizes="(max-width: 900px) 100vw, 50vw"
+                    sizes="(max-width: 900px) 100vw, (max-width: 1200px) 50vw, 25vw"
                     width="1200"
                     height="760"
                     alt={`${tour.name} canyoning adventure in Bali — ${tour.level}`}

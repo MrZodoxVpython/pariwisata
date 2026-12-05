@@ -926,6 +926,20 @@
     .pay-status-pill{display:inline-flex;align-items:center;gap:5px;font-size:9.5px;font-weight:800;color:var(--pay-status-text);background:var(--bg-success);border:1px solid var(--pay-status-border);border-radius:999px;padding:4px 9px;text-transform:uppercase;letter-spacing:.05em}
     .pay-status-pill .icon{width:11px;height:11px}
 
+    /* Four canyons side by side on wide screens */
+    @media(min-width:1200px){
+      .package-grid[data-cols="4"]{grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+      .package-grid[data-cols="4"] .package-body{padding:18px 18px 20px}
+      .package-grid[data-cols="4"] .package-body h3{font-size:20px}
+      .package-grid[data-cols="4"] .package-body .desc{font-size:12px;min-height:52px}
+      .package-grid[data-cols="4"] .package-meta{gap:7px 10px;font-size:11px;margin-bottom:12px}
+      .package-grid[data-cols="4"] .feature-chips span{font-size:9.5px;padding:4px 7px}
+      .package-grid[data-cols="4"] .package-foot{flex-direction:column;align-items:stretch;gap:10px}
+      .package-grid[data-cols="4"] .package-actions{justify-content:stretch}
+      .package-grid[data-cols="4"] .package-actions .btn{flex:1;padding-left:10px;padding-right:10px}
+      .package-grid[data-cols="4"] .price strong{font-size:19px}
+    }
+
     @media(max-width:1080px){
       .hero-inner{grid-template-columns:minmax(0,1fr) 340px;gap:34px}
       .split,.safety-grid,.faq-layout{gap:40px}

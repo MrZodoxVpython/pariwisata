@@ -34,7 +34,7 @@ export default function Packages() {
             <button className={`chip${filter === 'beginner' ? ' active' : ''}`} type="button" onClick={() => setFilter('beginner')}>Beginner</button>
             <button className={`chip${filter === 'intermediate' ? ' active' : ''}`} type="button" onClick={() => setFilter('intermediate')}>Intermediate</button>
           </div>
-          <div className="package-grid">
+          <div className="package-grid" data-cols={list.length >= 4 ? 4 : 2}>
             {list.map((tour) => (
               <article className="package" key={tour.id}>
                 <div className="package-media">
