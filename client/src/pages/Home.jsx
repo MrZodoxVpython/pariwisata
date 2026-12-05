@@ -164,6 +164,36 @@ export default function Home() {
 
     return [...googleItems, ...tripadvisorItems];
   }, [content.google, content.tripadvisor]);
+
+  // A provider can expose a rating while withholding every review text. Instead
+  // of leaving #reviews empty we show an honest source card that links to the
+  // real profile. Real review cards take over automatically once text arrives.
+  const sourceCards = useMemo(() => {
+    if (liveReviews.length) return [];
+    const cards = [];
+
+    if (content.google?.count > 0 && content.google?.rating) {
+      cards.push({
+        id: 'source-google',
+        provider: 'Google',
+        rating: content.google.rating,
+        count: content.google.count,
+        url: content.google.mapsUri || 'https://www.google.com/maps/',
+      });
+    }
+
+    if (content.tripadvisor?.count > 0 && content.tripadvisor?.rating) {
+      cards.push({
+        id: 'source-tripadvisor',
+        provider: 'Tripadvisor',
+        rating: content.tripadvisor.rating,
+        count: content.tripadvisor.count,
+        url: content.tripadvisor.url || site.tripadvisorUrl || null,
+      });
+    }
+
+    return cards;
+  }, [liveReviews.length, content.google, content.tripadvisor, site.tripadvisorUrl]);
   const guides = content.guides.length ? content.guides : FALLBACK_GUIDES;
   const gallery = content.gallery.length ? content.gallery : FALLBACK_GALLERY;
   const articles = content.articles.length ? content.articles : FALLBACK_ARTICLES;
@@ -563,7 +593,9 @@ export default function Home() {
                 <span>
                   {reviews.length
                     ? `Rating from ${providerLabel}. Guest stories below are collected by our team.`
-                    : `Rating from ${providerLabel}. Open the full profile to read every review.`}
+                    : sourceCards.length
+                      ? `${providerLabel} shares the rating without review text. Open the profile to read every review.`
+                      : `Rating from ${providerLabel}.`}
                 </span>
               </div>
             ) : (
@@ -587,7 +619,7 @@ export default function Home() {
               <a className="btn btn-outline btn-sm" href={rating.mapsUri || rating.tripadvisorUrl || site.tripadvisorUrl || 'https://www.google.com/maps/'} target="_blank" rel="noopener noreferrer">Read all reviews <Icon name="arrow" /></a>
             </div>
           </div>
-          {liveReviews.length || reviews.length ? (
+          {liveReviews.length || reviews.length || sourceCards.length ? (
             <div className="review-grid" id="reviewGrid">
               {liveReviews.length
                 ? liveReviews.map((review) => (
@@ -618,24 +650,51 @@ export default function Home() {
                       </div>
                     </article>
                   ))
-                : reviews.map((review) => (
-                    <article className="review" key={review.id || review.name} data-reveal>
-                      <div className="review-top">
-                        <Stars rating={review.rating} />
-                        {review.sourceUrl ? (
-                          <a className="review-source" href={review.sourceUrl} target="_blank" rel="noopener noreferrer">{review.source}</a>
-                        ) : (
-                          <span className="review-source">{review.source}</span>
-                        )}
-                      </div>
-                      <blockquote>“{review.quote}”</blockquote>
-                      <div className="reviewer">
-                        <span className="reviewer-avatar" style={{ background: review.color }} aria-hidden="true">{review.initials}</span>
-                        <div><b>{review.name}</b><small>{review.country} · {review.date}</small></div>
-                        <span className="review-tour">{String(review.tour).replace(' Canyon', '')}</span>
-                      </div>
-                    </article>
-                  ))}
+                : reviews.length
+                  ? reviews.map((review) => (
+                      <article className="review" key={review.id || review.name} data-reveal>
+                        <div className="review-top">
+                          <Stars rating={review.rating} />
+                          {review.sourceUrl ? (
+                            <a className="review-source" href={review.sourceUrl} target="_blank" rel="noopener noreferrer">{review.source}</a>
+                          ) : (
+                            <span className="review-source">{review.source}</span>
+                          )}
+                        </div>
+                        <blockquote>“{review.quote}”</blockquote>
+                        <div className="reviewer">
+                          <span className="reviewer-avatar" style={{ background: review.color }} aria-hidden="true">{review.initials}</span>
+                          <div><b>{review.name}</b><small>{review.country} · {review.date}</small></div>
+                          <span className="review-tour">{String(review.tour).replace(' Canyon', '')}</span>
+                        </div>
+                      </article>
+                    ))
+                  : sourceCards.map((card) => (
+                      <article className="review" key={card.id} data-reveal>
+                        <div className="review-top">
+                          <Stars rating={Math.round(card.rating)} />
+                          {card.url ? (
+                            <a className="review-source" href={card.url} target="_blank" rel="noopener noreferrer">{card.provider}</a>
+                          ) : (
+                            <span className="review-source">{card.provider}</span>
+                          )}
+                        </div>
+                        <blockquote>
+                          Rated {card.rating} out of 5 by {card.count} guests on {card.provider}.
+                        </blockquote>
+                        <div className="reviewer">
+                          <span className="reviewer-avatar" aria-hidden="true">{card.provider.slice(0, 1)}</span>
+                          <div>
+                            {card.url ? (
+                              <a href={card.url} target="_blank" rel="noopener noreferrer"><b>Read reviews on {card.provider}</b></a>
+                            ) : (
+                              <b>{card.provider}</b>
+                            )}
+                            <small>Live rating · updated automatically</small>
+                          </div>
+                        </div>
+                      </article>
+                    ))}
             </div>
           ) : null}
           {rating.liveReviews ? (
