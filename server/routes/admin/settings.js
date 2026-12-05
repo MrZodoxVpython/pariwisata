@@ -4,6 +4,10 @@ import { asyncHandler, httpError } from '../../lib/http.js';
 import { writeAudit } from '../../lib/audit.js';
 import { asBool, asNullableText, asText } from './_helpers.js';
 import { getGoogleReviews, resolvePlaceId, clearCache } from '../../lib/googleReviews.js';
+import {
+  getTripadvisorReviews,
+  clearCache as clearTripadvisorCache,
+} from '../../lib/tripadvisorReviews.js';
 
 const router = Router();
 
@@ -19,6 +23,7 @@ const FIELDS = {
   facebook: 300,
   whatsapp: 300,
   tripadvisor_url: 500,
+  tripadvisor_location_id: 60,
   google_place_id: 200,
   google_query: 200,
   currency: 10,
@@ -33,8 +38,14 @@ const MASK = '••••••••';
 /** Never ship the stored API key to the browser; send a mask plus a flag. */
 function present(row) {
   if (!row) return null;
-  const { google_api_key: key, ...rest } = row;
-  return { ...rest, google_api_key: key ? MASK : '', google_api_key_set: Boolean(key) };
+  const { google_api_key: googleKey, tripadvisor_api_key: taKey, ...rest } = row;
+  return {
+    ...rest,
+    google_api_key: googleKey ? MASK : '',
+    google_api_key_set: Boolean(googleKey),
+    tripadvisor_api_key: taKey ? MASK : '',
+    tripadvisor_api_key_set: Boolean(taKey),
+  };
 }
 
 router.get(
@@ -59,11 +70,16 @@ router.put(
       const mode = asText(req.body.google_mode, 10);
       data.google_mode = ['auto', 'manual', 'off'].includes(mode) ? mode : 'auto';
     }
+    if (req.body.tripadvisor_mode !== undefined) {
+      const mode = asText(req.body.tripadvisor_mode, 10);
+      data.tripadvisor_mode = ['off', 'on', 'manual'].includes(mode) ? mode : 'off';
+    }
     // An unchanged masked key means "keep what is stored"; an empty string clears it.
-    if (req.body.google_api_key !== undefined) {
-      const key = asText(req.body.google_api_key, 300);
-      if (key === MASK) delete data.google_api_key;
-      else data.google_api_key = key || null;
+    for (const field of ['google_api_key', 'tripadvisor_api_key']) {
+      if (req.body[field] === undefined) continue;
+      const key = asText(req.body[field], 300);
+      if (key === MASK) delete data[field];
+      else data[field] = key || null;
     }
 
     if (data.name !== undefined && !data.name) throw httpError(400, 'Site name is required.');
@@ -110,6 +126,7 @@ router.put(
     }
 
     clearCache();
+    clearTripadvisorCache();
     await writeAudit(req, { action: 'update', entity: 'settings', entityId: 1, diff: Object.keys(data) });
     res.json({ success: true, settings: present(rows[0]) });
   })
@@ -173,6 +190,56 @@ router.post(
 
     await writeAudit(req, { action: 'update', entity: 'settings', entityId: 1, diff: ['google_test'] });
     res.json({ success: true, placeId, resolvedName, google: data });
+  })
+);
+
+/**
+ * Saves the Tripadvisor config, then immediately pulls the location rating and
+ * reviews so the admin can see whether the key and Location ID are accepted.
+ */
+router.post(
+  '/tripadvisor/test',
+  asyncHandler(async (req, res) => {
+    const body = req.body || {};
+    const stored = await query(
+      'select tripadvisor_api_key, tripadvisor_location_id, tripadvisor_mode from public.site_settings where id = 1'
+    );
+    const row = stored.rows[0] || {};
+    const typed = asText(body.tripadvisor_api_key, 300);
+    const apiKey = typed && typed !== MASK ? typed : (row.tripadvisor_api_key || '').trim();
+    const locationId =
+      asText(body.tripadvisor_location_id, 60) || (row.tripadvisor_location_id || '').trim();
+
+    if (!apiKey) throw httpError(400, 'Add a Tripadvisor Terra API key first.');
+    if (!locationId) throw httpError(400, 'Add the Tripadvisor Location ID first.');
+
+    await query(
+      `update public.site_settings
+          set tripadvisor_api_key = $1,
+              tripadvisor_location_id = $2,
+              tripadvisor_mode = 'on',
+              tripadvisor_resolved_at = now(),
+              tripadvisor_last_error = null
+        where id = 1`,
+      [apiKey, locationId]
+    );
+
+    clearTripadvisorCache();
+    const data = await getTripadvisorReviews({ force: true });
+    if (!data) {
+      const { rows } = await query(
+        'select tripadvisor_last_error from public.site_settings where id = 1'
+      );
+      throw httpError(502, rows[0]?.tripadvisor_last_error || 'Tripadvisor returned no data.');
+    }
+
+    await writeAudit(req, {
+      action: 'update',
+      entity: 'settings',
+      entityId: 1,
+      diff: ['tripadvisor_test'],
+    });
+    res.json({ success: true, locationId, tripadvisor: data });
   })
 );
 

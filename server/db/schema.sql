@@ -20,6 +20,12 @@ create table if not exists public.site_settings (
   facebook text,
   whatsapp text,
   currency text not null default 'IDR',
+  tripadvisor_url text,
+  tripadvisor_api_key text,
+  tripadvisor_location_id text,
+  tripadvisor_mode text not null default 'off',
+  tripadvisor_resolved_at timestamptz,
+  tripadvisor_last_error text,
   updated_at timestamptz not null default now()
 );
 

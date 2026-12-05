@@ -16,6 +16,7 @@ const emptyContent = {
   policies: {},
   quiz: [],
   google: null,
+  tripadvisor: null,
 };
 
 function readStored(key, fallback) {

@@ -1,20 +1,43 @@
 /**
- * Pure rating resolution: live Google data wins, curated reviews are the fallback.
- * Kept free of React imports so it can be unit-checked in plain Node.
+ * Pure rating resolution: live Google and Tripadvisor data win, curated reviews
+ * are the fallback. Kept free of React imports so it can be unit-checked in
+ * plain Node.
  */
-export function computeRating(google, reviews = []) {
-  // Google sometimes returns a rating but withholds the review text entirely.
-  // The rating is still live; the review cards must fall back to curated ones.
-  const liveReviews = Boolean(google?.reviews?.length);
 
-  if (google && google.count > 0 && google.rating) {
+/** Combines provider counts into one weighted average. */
+function combine(providers) {
+  const live = providers.filter((p) => p && p.count > 0 && p.rating);
+  if (!live.length) return null;
+
+  const total = live.reduce((sum, p) => sum + p.count, 0);
+  const weighted = live.reduce((sum, p) => sum + p.rating * p.count, 0);
+  return {
+    rating: Math.round((weighted / total) * 10) / 10,
+    count: total,
+  };
+}
+
+export function computeRating(google, reviews = [], tripadvisor = null) {
+  // A provider can return a rating while withholding the review text entirely.
+  // The rating is still live; the review cards must fall back to curated ones.
+  const googleReviews = Boolean(google?.reviews?.length);
+  const tripadvisorReviews = Boolean(tripadvisor?.reviews?.length);
+  const liveReviews = googleReviews || tripadvisorReviews;
+
+  const combined = combine([google, tripadvisor]);
+  if (combined) {
     return {
-      rating: google.rating,
-      count: google.count,
-      mapsUri: google.mapsUri || null,
-      source: 'Google',
+      rating: combined.rating,
+      count: combined.count,
+      mapsUri: google?.mapsUri || null,
+      tripadvisorUrl: tripadvisor?.url || null,
+      source: [google?.count ? 'Google' : null, tripadvisor?.count ? 'Tripadvisor' : null]
+        .filter(Boolean)
+        .join(' + '),
       live: true,
       liveReviews,
+      googleLive: Boolean(google?.count),
+      tripadvisorLive: Boolean(tripadvisor?.count),
     };
   }
 
@@ -23,7 +46,17 @@ export function computeRating(google, reviews = []) {
     ? Math.round((reviews.reduce((sum, r) => sum + (r.rating || 5), 0) / count) * 10) / 10
     : 5;
 
-  return { rating, count, mapsUri: null, source: 'Guest reviews', live: false, liveReviews: false };
+  return {
+    rating,
+    count,
+    mapsUri: null,
+    tripadvisorUrl: null,
+    source: 'Guest reviews',
+    live: false,
+    liveReviews: false,
+    googleLive: false,
+    tripadvisorLive: false,
+  };
 }
 
 export function formatRating(value) {

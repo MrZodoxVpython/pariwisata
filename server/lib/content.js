@@ -1,5 +1,6 @@
 import { query } from '../lib/db.js';
 import { getGoogleReviews } from '../lib/googleReviews.js';
+import { getTripadvisorReviews } from '../lib/tripadvisorReviews.js';
 import {
   serializeTour,
   serializePickup,
@@ -37,7 +38,12 @@ export async function loadContent() {
   ]);
 
   const siteRow = site.rows[0];
-  const google = await getGoogleReviews();
+  // Both providers are optional and fail soft: a missing key, a rejected key or
+  // a timeout must never stop the page from rendering the curated reviews.
+  const [google, tripadvisor] = await Promise.all([
+    getGoogleReviews(),
+    getTripadvisorReviews(),
+  ]);
 
   return {
     site: siteRow
@@ -60,6 +66,7 @@ export async function loadContent() {
         }
       : null,
     google,
+    tripadvisor,
     tours: tours.rows.map(serializeTour),
     pickups: pickups.rows.map(serializePickup),
     reviews: reviews.rows.map(serializeReview),

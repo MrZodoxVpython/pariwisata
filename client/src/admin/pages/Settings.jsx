@@ -25,6 +25,12 @@ const MODES = [
   ['off', 'Off — use the curated reviews in the database'],
 ];
 
+const TA_MODES = [
+  ['off', 'Off — do not call Tripadvisor'],
+  ['on', 'On — show Tripadvisor rating and latest reviews'],
+  ['manual', 'Manual — same, but I manage the Location ID myself'],
+];
+
 export default function Settings() {
   const [form, setForm] = useState(null);
   const [error, setError] = useState('');
@@ -32,6 +38,8 @@ export default function Settings() {
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState(null);
+  const [testingTa, setTestingTa] = useState(false);
+  const [taResult, setTaResult] = useState(null);
 
   useEffect(() => {
     adminApi
@@ -81,6 +89,30 @@ export default function Settings() {
       setError(err.message);
     } finally {
       setTesting(false);
+    }
+  };
+
+  const testTripadvisor = async () => {
+    setTestingTa(true);
+    setError('');
+    setSaved('');
+    setTaResult(null);
+    try {
+      const payload = await adminApi.post('/settings/tripadvisor/test', {
+        tripadvisor_api_key: form.tripadvisor_api_key,
+        tripadvisor_location_id: form.tripadvisor_location_id,
+      });
+      setTaResult(payload);
+      setForm((prev) => ({
+        ...prev,
+        tripadvisor_location_id: payload.locationId,
+        tripadvisor_api_key: prev.tripadvisor_api_key === '••••••••' ? prev.tripadvisor_api_key : '••••••••',
+        tripadvisor_api_key_set: true,
+      }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setTestingTa(false);
     }
   };
 
@@ -205,6 +237,93 @@ export default function Settings() {
                 <p className="admin-note">
                   Google returned the rating but no review text for this place. The site will show
                   the Google rating and fall back to the curated reviews below — nothing breaks.
+                </p>
+              )}
+            </div>
+          ) : null}
+        </section>
+
+        <section className="admin-panel">
+          <h2>Tripadvisor rating &amp; reviews</h2>
+          <p className="admin-muted">
+            Tripadvisor reviews come from the Terra Partner API. You need a partner API key and a
+            Location ID that Tripadvisor has allowlisted for your account. Leave the mode off to use
+            Google and the curated reviews only.
+          </p>
+
+          <Field label="Mode">
+            <select value={form.tripadvisor_mode || 'off'} onChange={(event) => set('tripadvisor_mode', event.target.value)}>
+              {TA_MODES.map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </Field>
+
+          <div className="admin-grid-2 form">
+            <Field
+              label="Terra API key"
+              hint={
+                form.tripadvisor_api_key_set
+                  ? 'A key is saved. Leave the mask untouched to keep it, or paste a new key to replace it.'
+                  : 'Issued in the Tripadvisor Terra dashboard after your partner agreement is active.'
+              }
+            >
+              <input
+                type="password"
+                autoComplete="off"
+                placeholder={form.tripadvisor_api_key_set ? '••••••••' : 'Terra API key'}
+                value={form.tripadvisor_api_key || ''}
+                onChange={(event) => set('tripadvisor_api_key', event.target.value)}
+              />
+            </Field>
+            <Field
+              label="Location ID"
+              hint="The numeric Tripadvisor Location ID, e.g. 17382865 from the listing URL."
+            >
+              <input
+                value={form.tripadvisor_location_id || ''}
+                placeholder="17382865"
+                onChange={(event) => set('tripadvisor_location_id', event.target.value)}
+              />
+            </Field>
+          </div>
+
+          {form.tripadvisor_mode && form.tripadvisor_mode !== 'off' ? (
+            <div className="admin-inline-actions">
+              <button type="button" className="admin-btn" onClick={testTripadvisor} disabled={testingTa}>
+                {testingTa ? 'Contacting Tripadvisor…' : 'Save & fetch now'}
+              </button>
+              {form.tripadvisor_resolved_at ? (
+                <span className="admin-muted">
+                  Last checked {new Date(form.tripadvisor_resolved_at).toLocaleString('en-GB')}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+
+          {form.tripadvisor_last_error ? (
+            <p className="admin-error">Last Tripadvisor error: {form.tripadvisor_last_error}</p>
+          ) : null}
+
+          {taResult ? (
+            <div className="admin-panel admin-panel-flat">
+              <p className="admin-success">
+                Connected to <strong>{taResult.tripadvisor.name}</strong> —{' '}
+                {taResult.tripadvisor.rating ?? '–'} ★ from {taResult.tripadvisor.count} reviews.
+              </p>
+              {taResult.tripadvisor.reviews.length ? (
+                <ul className="admin-review-preview">
+                  {taResult.tripadvisor.reviews.map((review) => (
+                    <li key={review.id}>
+                      <b>{review.author}</b> · {review.rating}★ · {review.relativeDate}
+                      <p>{review.text}</p>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="admin-note">
+                  Tripadvisor returned the rating but no review text for this location. The site will
+                  show the Tripadvisor rating and keep the Google and curated reviews.
                 </p>
               )}
             </div>

@@ -129,6 +129,41 @@ export default function Home() {
 
   const tours = content.tours;
   const reviews = content.reviews.length ? content.reviews : FALLBACK_REVIEWS;
+
+  // "Google", "Tripadvisor", "Google + Tripadvisor", or null when nothing is live.
+  const providerLabel = rating.live ? rating.source : null;
+
+  // Google and Tripadvisor reviews are merged into one grid. Each card keeps
+  // its own provider so the label links back to the original review.
+  const liveReviews = useMemo(() => {
+    const googleItems = (content.google?.reviews || []).map((review) => ({
+      id: review.id,
+      provider: 'Google',
+      providerUrl: review.mapsUri || content.google?.mapsUri || null,
+      author: review.author,
+      authorPhoto: review.authorPhoto,
+      authorUri: review.authorUri || review.mapsUri || null,
+      rating: review.rating,
+      text: review.text,
+      relativeDate: review.relativeDate,
+      publishedAt: review.publishedAt,
+    }));
+
+    const tripadvisorItems = (content.tripadvisor?.reviews || []).map((review) => ({
+      id: review.id,
+      provider: 'Tripadvisor',
+      providerUrl: review.url || content.tripadvisor?.url || null,
+      author: review.author,
+      authorPhoto: review.authorPhoto,
+      authorUri: review.url || null,
+      rating: review.rating,
+      text: review.text,
+      relativeDate: review.relativeDate,
+      publishedAt: review.publishedAt,
+    }));
+
+    return [...googleItems, ...tripadvisorItems];
+  }, [content.google, content.tripadvisor]);
   const guides = content.guides.length ? content.guides : FALLBACK_GUIDES;
   const gallery = content.gallery.length ? content.gallery : FALLBACK_GALLERY;
   const articles = content.articles.length ? content.articles : FALLBACK_ARTICLES;
@@ -505,7 +540,9 @@ export default function Home() {
             <p>
               {rating.liveReviews || reviews.length
                 ? 'Real words from guests who trusted us with their Bali adventure.'
-                : 'Our rating, kept in sync with our Google Maps profile.'}
+                : providerLabel
+                  ? `Our rating, kept in sync with our ${providerLabel} profile.`
+                  : 'Guest stories collected by our team.'}
             </p>
           </div>
           <div className="review-summary" data-reveal>
@@ -515,14 +552,18 @@ export default function Home() {
             </div>
             {rating.liveReviews ? (
               <div className="rating-bars-note">
-                <span>Rating and reviews from Google Maps. Ordered by relevance.</span>
+                <span>
+                  {rating.googleLive && rating.tripadvisorLive
+                    ? 'Combined rating from Google Maps and Tripadvisor. Reviews below from both.'
+                    : `Rating and reviews from ${providerLabel}.`}
+                </span>
               </div>
             ) : rating.live ? (
               <div className="rating-bars-note">
                 <span>
                   {reviews.length
-                    ? 'Rating from Google Maps. Guest stories below are collected by our team.'
-                    : 'Rating from Google Maps. Open the full profile to read every review.'}
+                    ? `Rating from ${providerLabel}. Guest stories below are collected by our team.`
+                    : `Rating from ${providerLabel}. Open the full profile to read every review.`}
                 </span>
               </div>
             ) : (
@@ -542,18 +583,22 @@ export default function Home() {
               </>
             )}
             <div className="rating-cta">
-              <span>{rating.live ? 'Verified on Google Maps' : 'Guest reviews collected by our team'}</span>
-              <a className="btn btn-outline btn-sm" href={rating.mapsUri || site.tripadvisorUrl || 'https://www.google.com/maps/'} target="_blank" rel="noopener noreferrer">Read all reviews <Icon name="arrow" /></a>
+              <span>{rating.live ? `Verified on ${rating.source}` : 'Guest reviews collected by our team'}</span>
+              <a className="btn btn-outline btn-sm" href={rating.mapsUri || rating.tripadvisorUrl || site.tripadvisorUrl || 'https://www.google.com/maps/'} target="_blank" rel="noopener noreferrer">Read all reviews <Icon name="arrow" /></a>
             </div>
           </div>
-          {rating.liveReviews || reviews.length ? (
+          {liveReviews.length || reviews.length ? (
             <div className="review-grid" id="reviewGrid">
-              {rating.liveReviews
-                ? content.google.reviews.map((review) => (
+              {liveReviews.length
+                ? liveReviews.map((review) => (
                     <article className="review" key={review.id} data-reveal>
                       <div className="review-top">
                         <Stars rating={review.rating} />
-                        <a className="review-source" href={review.mapsUri || rating.mapsUri} target="_blank" rel="noopener noreferrer">Google</a>
+                        {review.providerUrl ? (
+                          <a className="review-source" href={review.providerUrl} target="_blank" rel="noopener noreferrer">{review.provider}</a>
+                        ) : (
+                          <span className="review-source">{review.provider}</span>
+                        )}
                       </div>
                       <blockquote>“{review.text}”</blockquote>
                       <div className="reviewer">
@@ -563,7 +608,11 @@ export default function Home() {
                           <span className="reviewer-avatar" aria-hidden="true">{review.author.slice(0, 1)}</span>
                         )}
                         <div>
-                          <a href={review.authorUri || review.mapsUri} target="_blank" rel="noopener noreferrer"><b>{review.author}</b></a>
+                          {review.authorUri ? (
+                            <a href={review.authorUri} target="_blank" rel="noopener noreferrer"><b>{review.author}</b></a>
+                          ) : (
+                            <b>{review.author}</b>
+                          )}
                           <small>{review.relativeDate}{review.publishedAt ? ` · ${new Date(review.publishedAt).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}` : ''}</small>
                         </div>
                       </div>
@@ -591,7 +640,7 @@ export default function Home() {
           ) : null}
           {rating.liveReviews ? (
             <p className="review-attribution">
-              Ratings and reviews powered by <a href={rating.mapsUri} target="_blank" rel="noopener noreferrer">Google Maps</a>. Reviews are ordered by relevance.
+              Ratings and reviews powered by <a href={rating.mapsUri || rating.tripadvisorUrl} target="_blank" rel="noopener noreferrer">{rating.source}</a>. Reviews are ordered by relevance.
             </p>
           ) : null}
         </div>
