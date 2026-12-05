@@ -156,7 +156,7 @@
     "Know what happens next before you book. No confusing process and no hidden steps.": "Ketahui langkah berikutnya sebelum memesan. Tanpa proses membingungkan dan tanpa langkah tersembunyi.",
     "Compare difficulty, duration and inclusions. Use our 30-second quiz if you are not sure which route fits.": "Bandingkan tingkat kesulitan, durasi, dan fasilitas. Pakai kuis 30 detik kami kalau bingung memilih rute.",
     "2 minutes": "2 menit",
-    "Send your date and group size. We reply within 15 minutes during business hours, 08:00–20:00 WITA.": "Kirim tanggal dan jumlah orang. Kami membalas dalam 15 menit pada jam kerja, 08.00–20.00 WITA.",
+    "Send your date and group size. We reply within 15 minutes during business hours, 08:00–17:00 WITA.": "Kirim tanggal dan jumlah orang. Kami membalas dalam 15 menit pada jam kerja, 08.00–17.00 WITA.",
     "15-minute reply": "Balasan 15 menit",
     "Confirm & go": "Konfirmasi & berangkat",
     "Review your trip, then secure it with a 25% deposit or pay in full. Card, bank transfer and QRIS are available in the demo checkout.": "Tinjau perjalananmu, lalu amankan dengan DP 25% atau bayar lunas. Kartu, transfer bank, dan QRIS tersedia di checkout demo.",
@@ -166,7 +166,7 @@
     "Learn more about our canyoning Bali tour.": "Pelajari lebih lanjut tentang tur canyoning Bali kami.",
     "New to canyoning? Here is everything you need to know about the day, who can join and what is included.": "Baru mengenal canyoning? Berikut semua yang perlu kamu tahu tentang harinya, siapa yang bisa ikut, dan apa saja yang termasuk.",
     "Still have questions about the tour?": "Masih ada pertanyaan tentang tur ini?",
-    "We usually reply within 15 minutes during opening hours, 08:00–20:00 WITA.": "Kami biasanya membalas dalam 15 menit pada jam buka, 08.00–20.00 WITA.",
+    "We usually reply within 15 minutes during opening hours, 08:00–17:00 WITA.": "Kami biasanya membalas dalam 15 menit pada jam buka, 08.00–17.00 WITA.",
     "Ask on WhatsApp": "Tanya via WhatsApp",
     "What is canyoning": "Apa itu canyoning",
     "A canyon is a natural environment, and there are many ways to move through it: walking, rappelling (abseiling), jumping, swimming, scrambling and sliding.": "Canyon adalah lingkungan alami, dan ada banyak cara untuk melewatinya: berjalan, rappelling (abseiling), melompat, berenang, merangkak, dan meluncur.",
@@ -239,7 +239,7 @@
     "Everything you need to know before your canyoning day. Still unsure? We are one message away.": "Semua yang perlu kamu tahu sebelum hari canyoning-mu. Masih ragu? Kami hanya sejauh satu pesan.",
     "Ask us on WhatsApp": "Tanya kami di WhatsApp",
     "Reply time": "Waktu balas",
-    "Within 15 minutes, 08:00–20:00 WITA.": "Dalam 15 menit, 08.00–20.00 WITA.",
+    "Within 15 minutes, 08:00–17:00 WITA.": "Dalam 15 menit, 08.00–17.00 WITA.",
 
     // Contact
     "Talk to a real guide.": "Bicara dengan pemandu sungguhan.",

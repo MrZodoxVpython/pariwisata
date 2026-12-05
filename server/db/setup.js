@@ -91,7 +91,7 @@ async function seed() {
         '6281339578001',
         SITE.email,
         'Jl. Raya Bedugul - Singaraja, Gitgit, Kec. Sukasada, Kabupaten Buleleng, Bali 81161',
-        '07:00–20:00 WITA, every day',
+        '08:00–17:00 WITA, every day',
         'https://instagram.com/canyoningbali',
         'https://facebook.com/canyoningbali',
         'https://wa.me/6281339578001',

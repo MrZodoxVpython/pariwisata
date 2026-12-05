@@ -217,7 +217,7 @@ export function useSite() {
       phoneHref: '6281339578001',
       email: 'hello@canyoningbali.com',
       address: 'Jl. Raya Bedugul - Singaraja, Gitgit, Kec. Sukasada, Kabupaten Buleleng, Bali 81161',
-      hours: '07:00–20:00 WITA, every day',
+      hours: '08:00–17:00 WITA, every day',
       whatsapp: 'https://wa.me/6281339578001',
       instagram: 'https://www.instagram.com/canyoningbali/?hl=en',
       facebook: 'https://www.facebook.com/canyoningbali/',
