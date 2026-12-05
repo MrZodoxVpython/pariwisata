@@ -218,6 +218,8 @@ export const ZH_DICTIONARY = {
   'Postcards from the canyon': '来自峡谷的明信片',
   'This is what you came for.': '这就是你来的理由。',
   'Waterfalls, jungle pools, rope work and the faces of a very good day out.': '瀑布、丛林水潭、绳索操作，以及美好一天的笑脸。',
+  'Member of': '成员',
+  'Affiliate with': '合作伙伴',
   'Follow @canyoningbali': '关注 @canyoningbali',
   'Into the canyon': '进入峡谷',
   'Waterfall rappel': '瀑布绳降',

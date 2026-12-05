@@ -22,6 +22,8 @@ export function IconSprite() {
         <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></symbol>
         <symbol id="i-wa" viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.6-4A8 8 0 1 1 20 11.5Z" /><path d="M9 8.5c.5 2.5 2 4 4.5 4.5l1-1.5 2 1c-.5 1.5-1.5 2-3 1.5-2.5-.8-4.7-3-5.5-5.5-.5-1.5 0-2.5 1.5-3l1 2-1.5 1Z" /></symbol>
         <symbol id="i-instagram" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17" cy="7" r="1" fill="currentColor" stroke="none" /></symbol>
+        <symbol id="i-facebook" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M13.5 21v-8h2.7l.4-3h-3.1V8.1c0-.9.3-1.5 1.6-1.5H16.7V3.9c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.5-4 4.1V10H7.6v3h2.7v8h3.2Z" /></symbol>
+        <symbol id="i-tripadvisor" viewBox="0 0 24 24"><circle cx="7.6" cy="13" r="3.6" /><circle cx="16.4" cy="13" r="3.6" /><path d="M4.2 9.4 8.4 5.8M19.8 9.4 15.6 5.8" /><circle cx="7.6" cy="13" r="1.1" fill="currentColor" stroke="none" /><circle cx="16.4" cy="13" r="1.1" fill="currentColor" stroke="none" /></symbol>
         <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></symbol>
         <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
         <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5 19c8 0 14-5 14-13-8 0-14 5-14 13Z" /><path d="M5 19c3-4 6-6 10-8" /></symbol>

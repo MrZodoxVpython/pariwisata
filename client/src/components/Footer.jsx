@@ -34,10 +34,10 @@ export default function Footer() {
             <p>Canyoning adventures in North Bali. Local guides, real canyons and unforgettable days.</p>
             <div className="footer-rating"><span className="stars" aria-hidden="true">★★★★★</span><span>4.9/5 · 312 guest reviews</span></div>
             <div className="socials">
-              <a href={site.instagram || 'https://www.instagram.com/'} target="_blank" rel="noopener noreferrer" aria-label="Instagram"><Icon name="instagram" /></a>
+              <a href={site.instagram || 'https://www.instagram.com/canyoningbali/?hl=en'} target="_blank" rel="noopener noreferrer" aria-label="Instagram"><Icon name="instagram" /></a>
+              <a href={site.facebook || 'https://www.facebook.com/canyoningbali/'} target="_blank" rel="noopener noreferrer" aria-label="Facebook"><Icon name="facebook" /></a>
               <a href={whatsappHref} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp"><Icon name="wa" /></a>
-              <a href="https://www.tripadvisor.com/" target="_blank" rel="noopener noreferrer" aria-label="TripAdvisor"><Icon name="star" /></a>
-              <a href="https://www.google.com/maps/" target="_blank" rel="noopener noreferrer" aria-label="Google reviews"><Icon name="pin" /></a>
+              <a href="https://www.tripadvisor.com/Attraction_Review-g294226-d17382865-Reviews-Canyoning_Bali-Bali.html" target="_blank" rel="noopener noreferrer" aria-label="TripAdvisor"><Icon name="tripadvisor" /></a>
             </div>
           </div>
           <div>
@@ -69,6 +69,21 @@ export default function Footer() {
               <a href="#" onClick={policyLink('privacy')}>Privacy policy</a>
               <a href="#" onClick={policyLink('terms')}>Terms &amp; conditions</a>
               <a href={`mailto:${site.email}`}>Ask a question</a>
+            </div>
+          </div>
+        </div>
+        <div className="footer-partners">
+          <div className="partner-group">
+            <span className="partner-label">Member of</span>
+            <div className="partner-logos">
+              <span className="partner-logo"><img src="/assets/partners/indonesia-adventure-travel.png" alt="Indonesia Adventure Travel" width="200" height="71" loading="lazy" decoding="async" /></span>
+              <span className="partner-logo"><img src="/assets/partners/partner-2.png" alt="Canyoning Bali partner" width="157" height="60" loading="lazy" decoding="async" /></span>
+            </div>
+          </div>
+          <div className="partner-group">
+            <span className="partner-label">Affiliate with</span>
+            <div className="partner-logos">
+              <span className="partner-logo"><img src="/assets/partners/affiliate.png" alt="Canyoning Bali affiliate" width="597" height="418" loading="lazy" decoding="async" /></span>
             </div>
           </div>
         </div>

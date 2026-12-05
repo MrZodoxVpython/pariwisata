@@ -229,6 +229,8 @@ export const ID_DICTIONARY = {
   'Postcards from the canyon': 'Kartu pos dari canyon',
   'This is what you came for.': 'Inilah yang kamu cari.',
   'Waterfalls, jungle pools, rope work and the faces of a very good day out.': 'Air terjun, kolam hutan, kerja tali, dan wajah-wajah dari hari yang sangat menyenangkan.',
+  'Member of': 'Anggota dari',
+  'Affiliate with': 'Afiliasi dengan',
   'Follow @canyoningbali': 'Ikuti @canyoningbali',
   'Into the canyon': 'Masuk ke canyon',
   'Waterfall rappel': 'Rappel air terjun',

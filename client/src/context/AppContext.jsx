@@ -217,8 +217,8 @@ export function useSite() {
       address: 'Pupuan, Tabanan, North Bali',
       hours: '07:00–20:00 WITA, every day',
       whatsapp: 'https://wa.me/6281339578001',
-      instagram: 'https://www.instagram.com/',
-      facebook: 'https://www.facebook.com/',
+      instagram: 'https://www.instagram.com/canyoningbali/?hl=en',
+      facebook: 'https://www.facebook.com/canyoningbali/',
     }
   );
 }
