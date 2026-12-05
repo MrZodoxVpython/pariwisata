@@ -339,7 +339,7 @@ export const ID_DICTIONARY = {
   'This policy is not available yet': 'Kebijakan ini belum tersedia',
   'Message us and we will send the details straight away.': 'Kirim pesan kepada kami dan kami akan langsung mengirimkan detailnya.',
   'Read the privacy policy': 'Baca kebijakan privasi',
-  'Last updated: November 2026 · Questions? Email hello@canyoningbali.com': 'Terakhir diperbarui: November 2026 · Ada pertanyaan? Email hello@canyoningbali.com',
+  'Last updated: November 2026 · Questions? Email info@canyoningbali.id': 'Terakhir diperbarui: November 2026 · Ada pertanyaan? Email info@canyoningbali.id',
 
   // ---- Booking dialog ----
   'Book your adventure': 'Pesan petualanganmu',

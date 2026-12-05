@@ -10,7 +10,7 @@ const FALLBACK = {
       <h3>Why we collect it</h3>
       <p>We use your details to respond to your enquiry, confirm availability, arrange pickup, prepare safety information and manage your booking. We do not sell your personal data.</p>
       <h3>Your rights</h3>
-      <p>You can ask us to access, correct or delete your personal data by emailing <strong>hello@canyoningbali.com</strong>.</p>`,
+      <p>You can ask us to access, correct or delete your personal data by emailing <strong>info@canyoningbali.id</strong>.</p>`,
   },
   terms: {
     title: 'Terms & conditions',

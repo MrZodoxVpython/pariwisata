@@ -41,7 +41,7 @@ export const POLICIES = {
       <h3>Changes</h3>
       <p>Date changes are subject to availability and should be requested as early as possible. If you are unwell, contact us before the trip and we will do our best to find a fair solution.</p>
       <h3>Contact</h3>
-      <p>For cancellations or changes, WhatsApp <strong>+62 813 3957 8001</strong> or email <strong>hello@canyoningbali.com</strong> with your booking reference.</p>`
+      <p>For cancellations or changes, WhatsApp <strong>+62 813 3957 8001</strong> or email <strong>info@canyoningbali.id</strong> with your booking reference.</p>`
   },
   privacy: {
     title: 'Privacy policy',
@@ -55,7 +55,7 @@ export const POLICIES = {
       <h3>Analytics</h3>
       <p>If analytics is enabled, we use privacy-friendly measurement to understand how visitors use the site. You can accept or decline analytics in the cookie banner. Essential site functionality does not require analytics cookies.</p>
       <h3>Your rights</h3>
-      <p>You can ask us to access, correct or delete your personal data by emailing <strong>hello@canyoningbali.com</strong>. We will respond within a reasonable timeframe.</p>`
+      <p>You can ask us to access, correct or delete your personal data by emailing <strong>info@canyoningbali.id</strong>. We will respond within a reasonable timeframe.</p>`
   },
   terms: {
     title: 'Terms & conditions',

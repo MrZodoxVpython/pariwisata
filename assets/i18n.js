@@ -367,10 +367,10 @@
     // Policy dialog
     "Close policy": "Tutup kebijakan",
     "Policy": "Kebijakan",
-    "Last updated: November 2026 · Questions? Email hello@canyoningbali.com": "Terakhir diperbarui: November 2026 · Ada pertanyaan? Email hello@canyoningbali.com",
+    "Last updated: November 2026 · Questions? Email info@canyoningbali.id": "Terakhir diperbarui: November 2026 · Ada pertanyaan? Email info@canyoningbali.id",
 
     // Noscript
-    "This site works best with JavaScript enabled. To book, WhatsApp us at +62 813 3957 8001 or email hello@canyoningbali.com.": "Situs ini paling baik dibuka dengan JavaScript aktif. Untuk memesan, WhatsApp kami di +62 813 3957 8001 atau email hello@canyoningbali.com.",
+    "This site works best with JavaScript enabled. To book, WhatsApp us at +62 813 3957 8001 or email info@canyoningbali.id.": "Situs ini paling baik dibuka dengan JavaScript aktif. Untuk memesan, WhatsApp kami di +62 813 3957 8001 atau email info@canyoningbali.id.",
 
     // Contact / misc UI
     "Questions about water levels, private groups, pickup or which canyon fits your family? We usually reply within 15 minutes during opening hours.": "Ada pertanyaan soal level air, grup privat, antar-jemput, atau canyon yang cocok untuk keluargamu? Kami biasanya membalas dalam 15 menit pada jam buka.",

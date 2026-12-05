@@ -314,7 +314,7 @@ export const ZH_DICTIONARY = {
   'This policy is not available yet': '此政策暂未提供',
   'Message us and we will send the details straight away.': '给我们留言，我们会立即发送详情。',
   'Read the privacy policy': '阅读隐私政策',
-  'Last updated: November 2026 · Questions? Email hello@canyoningbali.com': '最后更新：2026 年 11 月 · 有疑问？发送邮件至 hello@canyoningbali.com',
+  'Last updated: November 2026 · Questions? Email info@canyoningbali.id': '最后更新：2026 年 11 月 · 有疑问？发送邮件至 info@canyoningbali.id',
 
   // ---- Booking ----
   'Book your adventure': '预订你的探险',

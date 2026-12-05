@@ -215,7 +215,7 @@ export function useSite() {
       name: 'Canyoning Bali',
       phone: '+62 813 3957 8001',
       phoneHref: '6281339578001',
-      email: 'hello@canyoningbali.com',
+      email: 'info@canyoningbali.id',
       address: 'Jl. Raya Bedugul - Singaraja, Gitgit, Kec. Sukasada, Kabupaten Buleleng, Bali 81161',
       hours: '08:00–17:00 WITA, every day',
       whatsapp: 'https://wa.me/6281339578001',

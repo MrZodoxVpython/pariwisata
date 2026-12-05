@@ -2,7 +2,7 @@ export const SITE = {
   name: 'Canyoning Bali',
   url: 'https://canyoningbali.com/',
   phone: '+62 813 3957 8001',
-  email: 'hello@canyoningbali.com',
+  email: 'info@canyoningbali.id',
   currency: 'IDR',
 };
 

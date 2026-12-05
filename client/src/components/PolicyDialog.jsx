@@ -39,7 +39,7 @@ export default function PolicyDialog() {
           <h2 id="policyTitle">{policy?.title || 'Policy'}</h2>
         </div>
         <div className="policy-body" id="policyBody" dangerouslySetInnerHTML={{ __html: policy?.html || '' }} />
-        <div className="policy-updated">Last updated: November 2026 · Questions? Email hello@canyoningbali.com</div>
+        <div className="policy-updated">Last updated: November 2026 · Questions? Email info@canyoningbali.id</div>
       </div>
     </Dialog>
   );
