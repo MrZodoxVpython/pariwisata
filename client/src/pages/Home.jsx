@@ -274,12 +274,6 @@ export default function Home() {
             <div className="hero-actions">
               <a className="btn btn-primary" href="#adventures">Explore canyons <Icon name="arrow" /></a>
             </div>
-            <div className="hero-proof">
-              <span><Icon name="star" /> {formatRating(rating.rating)}/5 · {rating.count} reviews</span>
-              <span><Icon name="check" /> Free cancellation 48h</span>
-              <span><Icon name="users" /> Small groups</span>
-              <span><Icon name="pin" /> Hotel pickup</span>
-            </div>
           </div>
           <aside className="hero-card" aria-label="Quick availability check">
             <div className="hero-card-head">
