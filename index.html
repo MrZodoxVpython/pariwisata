@@ -3465,7 +3465,7 @@
       function loadTourVideo() {
         const frame = $('#tourVideoIframe');
         if (!frame) return;
-        const src = `https://www.youtube-nocookie.com/embed/${TOUR_VIDEO_ID}?rel=0&modestbranding=1&playsinline=1`;
+        const src = `https://www.youtube-nocookie.com/embed/${TOUR_VIDEO_ID}?rel=0&modestbranding=1&playsinline=1&autoplay=1`;
         if (frame.getAttribute('src') !== src) frame.setAttribute('src', src);
       }
 

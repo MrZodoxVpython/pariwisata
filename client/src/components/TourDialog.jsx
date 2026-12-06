@@ -53,7 +53,7 @@ export default function TourDialog() {
   }
 
   const whatsappHref = `${site.whatsapp || `https://wa.me/${site.phoneHref}`}?text=${encodeURIComponent(`Hi, I have a question about ${tour.name}.`)}`;
-  const videoSrc = `https://www.youtube-nocookie.com/embed/${TOUR_VIDEO_ID}?rel=0&modestbranding=1&playsinline=1`;
+  const videoSrc = `https://www.youtube-nocookie.com/embed/${TOUR_VIDEO_ID}?rel=0&modestbranding=1&playsinline=1&autoplay=1`;
 
   return (
     <Dialog open={open} onClose={closeTourDetail} className="tour-dialog" labelledBy="tourDialogTitle">
