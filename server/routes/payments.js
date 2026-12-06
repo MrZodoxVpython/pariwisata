@@ -185,10 +185,21 @@ router.post(
       return res.status(404).send('Unknown Order');
     }
 
+    // Duitku callback resultCode: 00 = success, 01 = failed. Anything else is
+    // treated as failed too, so a payment can never be marked paid by mistake.
     const resultCode = String(payload.resultCode || '');
     const paid = resultCode === '00';
-    // Result code 01 means the payment is still waiting; anything else failed.
-    const status = paid ? 'paid' : resultCode === '01' ? 'pending' : 'failed';
+
+    // The callback amount must match what we charged; a mismatch means the
+    // notification is not for this transaction and must not confirm it.
+    if (paid && Number(payload.amount) !== Number(payment.amount)) {
+      console.error(
+        `Duitku callback amount mismatch for ${payment.merchant_order_id}: got ${payload.amount}, expected ${payment.amount}`
+      );
+      return res.status(400).send('Amount Mismatch');
+    }
+
+    const status = paid ? 'paid' : 'failed';
 
     await withTransaction(async (client) => {
       // A paid payment is final — a late or duplicate callback must never
@@ -252,9 +263,20 @@ router.get(
     if (!payment) throw httpError(404, 'Payment not found');
 
     let remote = null;
-    if (payment.status === 'pending' && isDuitkuConfigured()) {
+    // Duitku rate-limits transactionStatus and can block the merchant for about
+    // an hour, so only ask Duitku when the last remote check is older than the
+    // throttle window. The callback remains the primary source of truth.
+    const lastChecked = payment.last_checked_at ? new Date(payment.last_checked_at).getTime() : 0;
+    const throttleMs = 2 * 60 * 1000;
+    const canCheckRemote = payment.status === 'pending' && isDuitkuConfigured() && Date.now() - lastChecked > throttleMs;
+
+    if (canCheckRemote) {
       try {
         remote = await checkTransaction(payment.merchant_order_id);
+        await query(
+          `update public.payments set last_checked_at = now() where id = $1`,
+          [payment.id]
+        );
         if (remote?.statusCode === '00' && payment.status !== 'paid') {
           await query(
             `update public.payments set status = 'paid', updated_at = now() where id = $1`,
