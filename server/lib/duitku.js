@@ -145,6 +145,12 @@ export async function createTransaction({
     throw error;
   }
 
+  // Duitku expiry limits differ per channel: QRIS tops out at 60 minutes while
+  // ATM Bersama virtual accounts allow a full day.
+  const expiryPeriod = method === PAYMENT_METHODS.qris
+    ? Math.min(config.expiryMinutes, 60)
+    : Math.min(config.expiryMinutes, 1440);
+
   const safeEmail = email || 'guest@canyoningbali.com';
   const name = (customerName || 'Canyoning Bali Guest').trim();
   const [firstName, ...rest] = name.split(/\s+/);
@@ -182,7 +188,7 @@ export async function createTransaction({
     callbackUrl,
     returnUrl,
     signature,
-    expiryPeriod: config.expiryMinutes,
+    expiryPeriod,
     signatureVersion: '2',
   };
 
