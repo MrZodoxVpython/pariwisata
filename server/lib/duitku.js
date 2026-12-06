@@ -140,6 +140,47 @@ export function paymentCodeFor(method) {
   return null;
 }
 
+/**
+ * Preferred QRIS channel codes, most specific first. `SP` (ShopeePay QRIS) is
+ * the most widely enabled these days; `NQ` (Nobu) and `SQ` (Nusapay) are
+ * alternatives. Which ones exist depends on the Duitku project settings.
+ */
+const QRIS_CHANNEL_PREFERENCE = ['SQ', 'SP', 'NQ'];
+
+/**
+ * Resolve a usable payment code for a method.
+ *
+ * Starts from the configured code. If Duitku reports that channel as
+ * unavailable, falls back to another enabled channel of the same family so a
+ * routine dashboard change cannot take payments down.
+ *
+ * Returns { code, fellBack, available: [codes] }.
+ */
+export async function resolvePaymentCode(method, { allowFallback = true } = {}) {
+  const configured = paymentCodeFor(method);
+  if (!configured) return { code: null, fellBack: false, available: [] };
+  if (!allowFallback) return { code: configured, fellBack: false, available: [] };
+
+  const channels = await listPaymentChannels();
+  const available = channels.map((channel) => channel.code).filter(Boolean);
+  if (available.includes(configured)) {
+    return { code: configured, fellBack: false, available };
+  }
+
+  const fallback =
+    method === PAYMENT_METHODS.qris
+      ? QRIS_CHANNEL_PREFERENCE.find((code) => available.includes(code)) || available.find(isQrisChannel)
+      : null;
+
+  if (fallback) return { code: fallback, fellBack: true, available };
+  return { code: configured, fellBack: false, available };
+}
+
+/** Channel codes that Duitku treats as QRIS. */
+function isQrisChannel(code) {
+  return QRIS_CHANNEL_PREFERENCE.includes(code);
+}
+
 function hmac(stringToSign, apiKey) {
   return crypto.createHmac('sha256', apiKey).update(stringToSign).digest('hex');
 }
@@ -211,12 +252,22 @@ export async function createTransaction({
     throw error;
   }
 
-  const paymentMethod = paymentCodeFor(method);
-  if (!paymentMethod) {
+  const configuredMethod = paymentCodeFor(method);
+  if (!configuredMethod) {
     const error = new Error(`Unsupported payment method: ${method}`);
     error.status = 400;
     throw error;
   }
+
+  // Pick a channel that is actually enabled. If the configured one is turned
+  // off in the Duitku dashboard, fall back to another channel of the same
+  // family so payments keep working.
+  const resolved = await resolvePaymentCode(method).catch(() => ({
+    code: configuredMethod,
+    fellBack: false,
+    available: [],
+  }));
+  const paymentMethod = resolved.code;
 
   const paymentAmount = Math.round(Number(amount));
   if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
@@ -289,6 +340,8 @@ export async function createTransaction({
     amount: Number(data?.amount || paymentAmount),
     statusCode: data?.statusCode || null,
     statusMessage: data?.statusMessage || null,
+    paymentCode: paymentMethod,
+    fellBackFrom: resolved.fellBack ? configuredMethod : null,
     raw: data,
   };
 }
