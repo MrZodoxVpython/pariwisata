@@ -106,6 +106,15 @@ RESEND_API_KEY=
 MAIL_FROM=Canyoning Bali <info@canyoningbali.id>
 FONNTE_TOKEN=
 CRON_SECRET=<string-random>                        # dipakai Vercel cron untuk dispatch
+
+# --- Pembayaran Duitku (QRIS + ATM Bersama) ---
+DUITKU_MERCHANT_CODE=<merchant-code-dari-portal-duitku>
+DUITKU_API_KEY=<api-key-dari-portal-duitku>
+DUITKU_MODE=sandbox                                # sandbox | production
+DUITKU_QRIS_METHOD=SQ                              # SQ (Nusapay) / SP (ShopeePay) / NQ (Nobu)
+DUITKU_ATM_BERSAMA_METHOD=A1
+DUITKU_EXPIRY_MINUTES=60
+APP_BASE_URL=https://canyoningbali.com             # URL publik; callback = {APP_BASE_URL}/api/payments/callback
 ```
 
 ### Env client
@@ -220,6 +229,9 @@ Semua tabel memakai **RLS enabled** dan akses `anon`/`authenticated` dicabut. Ha
 | PATCH | `/api/bookings/:id` | ubah status booking (butuh `x-admin-token`) |
 | POST | `/api/contact` | kirim pesan contact (publik, rate limited) |
 | GET | `/api/contact` | daftar pesan (butuh `x-admin-token`) |
+| POST | `/api/payments` | buat transaksi Duitku (QRIS / ATM Bersama) untuk booking |
+| POST | `/api/payments/callback` | callback server-to-server Duitku (signature diverifikasi) |
+| GET | `/api/payments/status/:orderId` | status pembayaran + cek ulang ke Duitku |
 
 Contoh admin request:
 
@@ -339,6 +351,33 @@ Log eksekusi bisa dilihat di dashboard cron-job.org, sedangkan hasil dispatch
 > Tip: aktifkan notifikasi email di cron-job.org agar Anda diberi tahu jika penjadwal
 > mulai gagal (mis. domain berubah atau `CRON_SECRET` diganti).
 
+### Pembayaran Duitku (QRIS + ATM Bersama)
+
+Checkout memakai gateway **Duitku**. Alurnya:
+
+1. Guest mengirim booking (`POST /api/bookings`, status `pending`).
+2. Frontend memanggil `POST /api/payments` dengan `{ bookingId, method, plan }`.
+3. Server membuat transaksi Duitku (inquiry v2), menyimpannya di tabel `payments`, lalu
+   mengembalikan `paymentUrl`. Guest diarahkan ke halaman pembayaran Duitku.
+4. Setelah dibayar, Duitku mengirim callback ke `POST /api/payments/callback`. Signature
+   HMAC-SHA256 diverifikasi; `resultCode=00` mengubah payment menjadi `paid` dan booking
+   menjadi `confirmed` (plus notifikasi email/WhatsApp bila diaktifkan).
+5. Halaman `/payment-result?order=<merchantOrderId>` menampilkan status dan melakukan
+   pengecekan ulang ke Duitku (`GET /api/payments/status/:orderId`) bila callback belum tiba.
+
+Setup:
+
+1. Isi `DUITKU_MERCHANT_CODE` dan `DUITKU_API_KEY` dari portal Duitku.
+2. Set `DUITKU_MODE=sandbox` untuk uji, `production` untuk live.
+3. Set `APP_BASE_URL` ke URL publik (mis. `https://canyoningbali.com`). Callback yang
+   didaftarkan di dashboard Duitku: `{APP_BASE_URL}/api/payments/callback`
+   (harus dapat diakses publik lewat HTTPS).
+4. Jalankan migrasi: `npm run db:migrate` (membuat tabel `payments` + kolom pembayaran).
+5. Metode yang dipakai: QRIS (`DUITKU_QRIS_METHOD`, default `SQ`) dan ATM Bersama
+   (`DUITKU_ATM_BERSAMA_METHOD`, default `A1`).
+
+> Jangan pernah menaruh API key di kode frontend. Key hanya dibaca server dari `server/.env`.
+
 ---
 
 ## 7. Deploy ke Vercel (full-stack)
@@ -394,6 +433,10 @@ Buka **Project → Settings → Environment Variables**, lalu tambahkan:
 | `RESEND_API_KEY` / `MAIL_FROM` | (opsional) notifikasi email |
 | `FONNTE_TOKEN` | (opsional) notifikasi WhatsApp |
 | `CRON_SECRET` | string random untuk mengamankan cron dispatch |
+| `DUITKU_MERCHANT_CODE` | merchant code dari portal Duitku |
+| `DUITKU_API_KEY` | API key dari portal Duitku |
+| `DUITKU_MODE` | `sandbox` untuk uji, `production` untuk pembayaran live |
+| `APP_BASE_URL` | URL publik situs, mis. `https://canyoningbali.com` |
 
 > Akun owner pertama dibuat lewat `npm run db:setup` secara lokal (dari `ADMIN_EMAIL` /
 > `ADMIN_PASSWORD`). Di Vercel tidak perlu `ADMIN_PASSWORD`; login-kan akun yang sudah ada.
