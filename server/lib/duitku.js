@@ -55,6 +55,8 @@ export function isDuitkuConfigured() {
 /**
  * Non-secret summary for health checks. Reports whether each payment env var
  * reached the running deployment without exposing the merchant code or key.
+ * `keyFingerprint` is a short SHA-256 prefix so deployments can be compared
+ * without revealing the key.
  */
 export function paymentConfigSummary() {
   const config = duitkuConfig();
@@ -62,12 +64,20 @@ export function paymentConfigSummary() {
     configured: config.configured,
     mode: config.mode,
     merchantCodeSet: Boolean(config.merchantCode),
+    merchantCodeFingerprint: fingerprint(config.merchantCode),
     apiKeySet: Boolean(config.apiKey),
+    keyFingerprint: fingerprint(config.apiKey),
     appBaseUrl: env('APP_BASE_URL', '(unset)'),
     qrisMethod: config.qrisMethod,
     atmBersamaMethod: config.atmBersamaMethod,
     expiryMinutes: config.expiryMinutes,
   };
+}
+
+/** Short, non-reversible tag for comparing config across deployments. */
+function fingerprint(value) {
+  if (!value) return null;
+  return crypto.createHash('sha256').update(String(value)).digest('hex').slice(0, 8);
 }
 
 /** Map our public method name to the Duitku payment code. */
