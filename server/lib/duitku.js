@@ -274,13 +274,18 @@ export async function checkTransaction(merchantOrderId) {
 /**
  * Diagnostic for "Wrong signature" rejections.
  *
- * When Duitku rejects a request signature, the usual cause is that the merchant
- * code and API key come from different environments (sandbox vs production).
- * This probes the read-only payment-method endpoint on both hosts with the
- * configured credentials and reports which one accepts them.
+ * When Duitku rejects a request signature, the cause is one of:
+ *   - the merchant code and API key come from different environments, or
+ *   - the API key does not belong to that merchant code (e.g. an old key), or
+ *   - the merchant code itself does not exist on that host.
  *
- * Returns { accepted: 'sandbox'|'production'|null, results: [...] } and never
- * includes the merchant code or API key in its output.
+ * This probes the read-only payment-method endpoint on both hosts and classifies
+ * the answer by HTTP status:
+ *   200 -> credentials work here
+ *   403 -> merchant exists but the API key does not match it
+ *   404 -> merchant code unknown on this host
+ *
+ * Returns { accepted, results } and never includes the merchant code or API key.
  */
 export async function diagnoseCredentials() {
   const config = duitkuConfig();
@@ -313,13 +318,57 @@ export async function diagnoseCredentials() {
       } catch {
         /* keep raw text */
       }
+
       const ok = response.status === 200;
+      const merchantFound = ok || response.status === 403 || /signature/i.test(message);
       if (ok && !accepted) accepted = name;
-      results.push({ environment: name, status: response.status, accepted: ok, message });
+
+      results.push({
+        environment: name,
+        status: response.status,
+        accepted: ok,
+        merchantFound,
+        apiKeyValid: ok,
+        message,
+      });
     } catch (error) {
-      results.push({ environment: name, status: 0, accepted: false, message: error.message });
+      results.push({
+        environment: name,
+        status: 0,
+        accepted: false,
+        merchantFound: false,
+        apiKeyValid: false,
+        message: error.message,
+      });
     }
   }
 
   return { accepted, results };
+}
+
+/**
+ * Turn a credential diagnosis into one clear sentence plus a fix.
+ * Kept next to diagnoseCredentials so the wording stays in sync with it.
+ */
+export function describeCredentialProblem({ accepted, results }, currentMode) {
+  if (accepted) {
+    return {
+      problem: `These credentials belong to the ${accepted} environment, but DUITKU_MODE is set to ${currentMode}.`,
+      fix: `Set DUITKU_MODE=${accepted} (and point APP_BASE_URL at that site).`,
+    };
+  }
+
+  const merchantFoundSomewhere = results.filter((r) => r.merchantFound);
+  if (merchantFoundSomewhere.length) {
+    const where = merchantFoundSomewhere.map((r) => r.environment).join(' and ');
+    return {
+      problem: `The merchant code exists in ${where}, but the API key does not match it there.`,
+      fix: 'Copy the API key from the SAME project as this merchant code: Duitku dashboard -> My Project -> Edit project -> view API key (password required). Sandbox and production projects each have their own key.',
+    };
+  }
+
+  return {
+    problem: 'The merchant code was not found in either environment.',
+    fix: 'Copy both the merchant code and the API key from one Duitku project (dashboard -> My Project).',
+  };
 }

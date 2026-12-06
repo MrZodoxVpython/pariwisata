@@ -11,6 +11,7 @@ import {
   verifyCallback,
   isDuitkuConfigured,
   diagnoseCredentials,
+  describeCredentialProblem,
   duitkuConfig,
 } from '../lib/duitku.js';
 const router = Router();
@@ -134,15 +135,13 @@ router.post(
         ],
       });
     } catch (error) {
-      // "Wrong signature" almost always means the merchant code and API key
-      // come from different environments. Probe both hosts so the caller gets
-      // an actionable message instead of the raw Duitku error.
-      if (/wrong signature/i.test(error.message || '')) {
+      // A rejected signature means the merchant code and API key disagree.
+      // Probe both hosts so the caller gets an actionable message instead of
+      // the bare Duitku error.
+      if (/signature/i.test(error.message || '')) {
         const diagnosis = await diagnoseCredentials();
-        const hint = diagnosis.accepted
-          ? `These credentials belong to the ${diagnosis.accepted} environment, but DUITKU_MODE is set to ${duitkuConfig().mode}. Set DUITKU_MODE=${diagnosis.accepted}.`
-          : 'These credentials are not accepted by either environment. Re-copy the merchant code and API key from the same Duitku project (Edit project -> view API key).';
-        throw httpError(502, `Duitku rejected the request signature. ${hint}`, diagnosis.results);
+        const { problem, fix } = describeCredentialProblem(diagnosis, duitkuConfig().mode);
+        throw httpError(502, `Duitku rejected the request signature. ${problem} ${fix}`, diagnosis.results);
       }
       throw error;
     }
