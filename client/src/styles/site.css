@@ -747,16 +747,16 @@
     .tour-cols li::before{content:"✓";position:absolute;left:0;top:0;color:var(--brand-dark);font-weight:800;font-size:10px}
     .tour-cols .no li::before{content:"–";color:var(--muted)}
     .tour-note{background:var(--bg-qa);border:1px solid var(--border-light);border-radius:11px;padding:12px 14px;font-size:10.5px;color:var(--text-hard-3);line-height:1.55;margin-top:22px}
-    .tour-aside{position:sticky;top:0;align-self:start;background:var(--cream);border:1px solid var(--line);border-radius:16px;padding:18px}
+    .tour-aside{position:sticky;top:0;align-self:start;min-width:0;background:var(--cream);border:1px solid var(--line);border-radius:16px;padding:18px}
     .tour-aside .from{font-size:9px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-weight:800}
-    .tour-aside strong{display:block;font-size:25px;letter-spacing:-.05em;margin:2px 0 1px}
-    .tour-aside small{display:block;font-size:9.5px;color:var(--muted);margin-bottom:13px}
-    .tour-aside .btn{width:100%;margin-top:7px;min-height:42px;font-size:11.5px}
-    .tour-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:7px}
-    .tour-actions .btn{width:100%;margin-top:0;min-height:42px;font-size:11.5px}
+    .tour-aside strong{display:block;font-size:25px;letter-spacing:-.05em;margin:2px 0 1px;overflow-wrap:anywhere}
+    .tour-aside small{display:block;font-size:9.5px;color:var(--muted);margin-bottom:13px;overflow-wrap:anywhere}
+    .tour-aside .btn{width:100%;min-width:0;margin-top:7px;min-height:42px;padding-left:12px;padding-right:12px;font-size:11.5px;line-height:1.2;white-space:normal}
+    .tour-actions{display:grid;grid-template-columns:1fr;gap:7px;margin-top:7px}
+    .tour-actions .btn{width:100%;min-width:0;margin-top:0;min-height:42px;padding-left:12px;padding-right:12px;font-size:11.5px;line-height:1.2;white-space:normal}
     .btn-wa{background:#25D366;color:#0B2E1B;border-color:#25D366}
     .btn-wa:hover{background:#1EBE5A;border-color:#1EBE5A;box-shadow:0 10px 26px rgba(37,211,102,.28)}
-    .tour-aside-note{font-size:9px;color:var(--muted);text-align:center;margin-top:10px;line-height:1.4}
+    .tour-aside-note{font-size:9px;color:var(--muted);text-align:center;margin-top:10px;line-height:1.4;overflow-wrap:anywhere;text-wrap:balance}
     .tour-video{margin-bottom:4px}
     .tour-video h3{margin-top:0}
     .tour-video-frame{position:relative;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:var(--tour-hero-bg);border:1px solid var(--line)}
