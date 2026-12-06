@@ -20,10 +20,15 @@ const LABELS = {
     tone: 'error',
     text: 'Duitku reported that the payment was not completed. No charge was taken. You can go back and try again with QRIS or ATM Bersama.',
   },
+  expired: {
+    title: 'Payment expired',
+    tone: 'error',
+    text: 'The payment window closed before the transaction was completed. No charge was taken. You can start a new payment from the booking form.',
+  },
   cancelled: {
     title: 'Payment cancelled',
     tone: 'error',
-    text: 'This payment was cancelled or expired before it was completed. No charge was taken. You can start a new payment from the booking form.',
+    text: 'This payment was cancelled before it was completed. No charge was taken. You can start a new payment from the booking form.',
   },
 };
 
