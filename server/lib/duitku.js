@@ -52,6 +52,24 @@ export function isDuitkuConfigured() {
   return duitkuConfig().configured;
 }
 
+/**
+ * Non-secret summary for health checks. Reports whether each payment env var
+ * reached the running deployment without exposing the merchant code or key.
+ */
+export function paymentConfigSummary() {
+  const config = duitkuConfig();
+  return {
+    configured: config.configured,
+    mode: config.mode,
+    merchantCodeSet: Boolean(config.merchantCode),
+    apiKeySet: Boolean(config.apiKey),
+    appBaseUrl: env('APP_BASE_URL', '(unset)'),
+    qrisMethod: config.qrisMethod,
+    atmBersamaMethod: config.atmBersamaMethod,
+    expiryMinutes: config.expiryMinutes,
+  };
+}
+
 /** Map our public method name to the Duitku payment code. */
 export function paymentCodeFor(method) {
   const config = duitkuConfig();

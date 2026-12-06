@@ -12,6 +12,7 @@ import bookingRoutes from './routes/bookings.js';
 import contactRoutes from './routes/contact.js';
 import paymentRoutes from './routes/payments.js';
 import adminRoutes from './routes/admin/index.js';
+import { paymentConfigSummary } from './lib/duitku.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(here, '.env') });
@@ -62,6 +63,9 @@ app.get('/api/health', async (req, res) => {
       database: 'connected',
       source: databaseUrlSource,
       timestamp: rows[0].time,
+      // Non-secret diagnostic: shows whether Duitku env vars reached this
+      // deployment, without exposing the merchant code or API key.
+      payments: paymentConfigSummary(),
     });
   } catch (error) {
     res.status(503).json({
