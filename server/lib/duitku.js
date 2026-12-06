@@ -1,0 +1,248 @@
+import crypto from 'node:crypto';
+
+/**
+ * Minimal Duitku API v2 client.
+ *
+ * Only the two payment channels the site offers are used here:
+ *   - QRIS          (paymentMethod from DUITKU_QRIS_METHOD, default "SQ")
+ *   - ATM Bersama   (paymentMethod "A1")
+ *
+ * Docs: https://docs.duitku.com/api/en/
+ *
+ * Signatures (HMAC-SHA256, lowercase hex):
+ *   Inquiry  : merchantCode + merchantOrderId + paymentAmount + email + paymentMethod
+ *   Callback : merchantCode + amount + merchantOrderId + reference + paymentCode
+ *              + resultCode + publisherOrderId
+ *   Status   : merchantCode + merchantOrderId
+ *
+ * The API key never leaves the server.
+ */
+
+const SANDBOX_BASE = 'https://sandbox.duitku.com/webapi/api/merchant';
+const PRODUCTION_BASE = 'https://passport.duitku.com/webapi/api/merchant';
+
+export const PAYMENT_METHODS = {
+  qris: 'qris',
+  atm_bersama: 'atm_bersama',
+};
+
+function env(name, fallback = '') {
+  const value = process.env[name];
+  return value == null || value === '' ? fallback : String(value).trim();
+}
+
+export function duitkuConfig() {
+  const merchantCode = env('DUITKU_MERCHANT_CODE');
+  const apiKey = env('DUITKU_API_KEY');
+  const mode = env('DUITKU_MODE', 'sandbox').toLowerCase() === 'production' ? 'production' : 'sandbox';
+  const baseUrl = mode === 'production' ? PRODUCTION_BASE : SANDBOX_BASE;
+  return {
+    merchantCode,
+    apiKey,
+    mode,
+    baseUrl,
+    configured: Boolean(merchantCode && apiKey),
+    qrisMethod: env('DUITKU_QRIS_METHOD', 'SQ'),
+    atmBersamaMethod: env('DUITKU_ATM_BERSAMA_METHOD', 'A1'),
+    expiryMinutes: Number(env('DUITKU_EXPIRY_MINUTES', '60')) || 60,
+  };
+}
+
+export function isDuitkuConfigured() {
+  return duitkuConfig().configured;
+}
+
+/** Map our public method name to the Duitku payment code. */
+export function paymentCodeFor(method) {
+  const config = duitkuConfig();
+  if (method === PAYMENT_METHODS.qris) return config.qrisMethod;
+  if (method === PAYMENT_METHODS.atm_bersama) return config.atmBersamaMethod;
+  return null;
+}
+
+function hmac(stringToSign, apiKey) {
+  return crypto.createHmac('sha256', apiKey).update(stringToSign).digest('hex');
+}
+
+export function inquirySignature({ merchantCode, merchantOrderId, paymentAmount, email, paymentMethod }, apiKey) {
+  return hmac(
+    `${merchantCode}${merchantOrderId}${paymentAmount}${email}${paymentMethod}`,
+    apiKey
+  );
+}
+
+export function callbackSignature(
+  { merchantCode, amount, merchantOrderId, reference, paymentCode, resultCode, publisherOrderId },
+  apiKey
+) {
+  return hmac(
+    `${merchantCode}${amount}${merchantOrderId}${reference}${paymentCode}${resultCode}${publisherOrderId || ''}`,
+    apiKey
+  );
+}
+
+export function statusSignature({ merchantCode, merchantOrderId }, apiKey) {
+  return hmac(`${merchantCode}${merchantOrderId}`, apiKey);
+}
+
+async function postJson(url, payload) {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const text = await response.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = { raw: text };
+  }
+  if (!response.ok) {
+    const message = data?.statusMessage || data?.Message || data?.message || `Duitku HTTP ${response.status}`;
+    const error = new Error(message);
+    error.status = 502;
+    error.duitku = data;
+    throw error;
+  }
+  return data;
+}
+
+/**
+ * Create a Duitku transaction (inquiry).
+ * Returns { reference, paymentUrl, vaNumber, qrString, amount, statusCode, statusMessage }.
+ */
+export async function createTransaction({
+  merchantOrderId,
+  amount,
+  method,
+  productDetails,
+  email,
+  phoneNumber,
+  customerName,
+  callbackUrl,
+  returnUrl,
+  itemDetails,
+}) {
+  const config = duitkuConfig();
+  if (!config.configured) {
+    const error = new Error('Duitku is not configured (DUITKU_MERCHANT_CODE / DUITKU_API_KEY).');
+    error.status = 503;
+    throw error;
+  }
+
+  const paymentMethod = paymentCodeFor(method);
+  if (!paymentMethod) {
+    const error = new Error(`Unsupported payment method: ${method}`);
+    error.status = 400;
+    throw error;
+  }
+
+  const paymentAmount = Math.round(Number(amount));
+  if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
+    const error = new Error('Payment amount must be a positive integer.');
+    error.status = 400;
+    throw error;
+  }
+
+  const safeEmail = email || 'guest@canyoningbali.com';
+  const name = (customerName || 'Canyoning Bali Guest').trim();
+  const [firstName, ...rest] = name.split(/\s+/);
+  const lastName = rest.join(' ') || 'Guest';
+
+  const signature = inquirySignature(
+    {
+      merchantCode: config.merchantCode,
+      merchantOrderId,
+      paymentAmount,
+      email: safeEmail,
+      paymentMethod,
+    },
+    config.apiKey
+  );
+
+  const payload = {
+    merchantCode: config.merchantCode,
+    paymentAmount,
+    paymentMethod,
+    merchantOrderId,
+    productDetails: (productDetails || 'Canyoning Bali booking').slice(0, 255),
+    email: safeEmail,
+    phoneNumber: phoneNumber || '',
+    customerVaName: name.slice(0, 20),
+    itemDetails: itemDetails || [
+      { name: (productDetails || 'Canyoning Bali booking').slice(0, 255), price: paymentAmount, quantity: 1 },
+    ],
+    customerDetail: {
+      firstName,
+      lastName,
+      email: safeEmail,
+      phoneNumber: phoneNumber || '',
+    },
+    callbackUrl,
+    returnUrl,
+    signature,
+    expiryPeriod: config.expiryMinutes,
+    signatureVersion: '2',
+  };
+
+  const data = await postJson(`${config.baseUrl}/v2/inquiry`, payload);
+
+  if (data?.statusCode && data.statusCode !== '00') {
+    const error = new Error(data.statusMessage || 'Duitku rejected the transaction.');
+    error.status = 502;
+    error.duitku = data;
+    throw error;
+  }
+
+  return {
+    reference: data?.reference || null,
+    paymentUrl: data?.paymentUrl || null,
+    vaNumber: data?.vaNumber || null,
+    qrString: data?.qrString || null,
+    amount: Number(data?.amount || paymentAmount),
+    statusCode: data?.statusCode || null,
+    statusMessage: data?.statusMessage || null,
+    raw: data,
+  };
+}
+
+/** Verify an incoming callback signature (v2). */
+export function verifyCallback(payload) {
+  const config = duitkuConfig();
+  if (!config.configured) return false;
+  const expected = callbackSignature(
+    {
+      merchantCode: payload.merchantCode,
+      amount: payload.amount,
+      merchantOrderId: payload.merchantOrderId,
+      reference: payload.reference,
+      paymentCode: payload.paymentCode,
+      resultCode: payload.resultCode,
+      publisherOrderId: payload.publisherOrderId,
+    },
+    config.apiKey
+  );
+  const received = String(payload.signature || '').toLowerCase();
+  if (!received || received.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(received));
+}
+
+/** Ask Duitku for the authoritative status of an order. */
+export async function checkTransaction(merchantOrderId) {
+  const config = duitkuConfig();
+  if (!config.configured) {
+    const error = new Error('Duitku is not configured.');
+    error.status = 503;
+    throw error;
+  }
+  const signature = statusSignature(
+    { merchantCode: config.merchantCode, merchantOrderId },
+    config.apiKey
+  );
+  return postJson(`${config.baseUrl}/transactionStatus`, {
+    merchantCode: config.merchantCode,
+    merchantOrderId,
+    signature,
+  });
+}

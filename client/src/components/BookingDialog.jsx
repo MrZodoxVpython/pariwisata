@@ -17,38 +17,6 @@ function makeRef() {
   return `CB-${new Date().getFullYear()}-${random}`;
 }
 
-function virtualAccount(seed) {
-  let digits = '';
-  for (let i = 0; i < 12; i += 1) {
-    digits += String((seed.charCodeAt(i % seed.length) + i * 7) % 10);
-  }
-  return `8808 ${digits.slice(0, 4)} ${digits.slice(4, 8)} ${digits.slice(8, 12)}`;
-}
-
-function qrisSvg(seed) {
-  const size = 25;
-  const cell = 6;
-  let hash = 0;
-  for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) % 100000;
-  const inFinder = (x, y) => (x < 7 && y < 7) || (x >= size - 7 && y < 7) || (x < 7 && y >= size - 7);
-  let rects = '';
-  for (let x = 0; x < size; x += 1) {
-    for (let y = 0; y < size; y += 1) {
-      if (inFinder(x, y)) continue;
-      hash = (hash * 1103515245 + 12345) % 2147483648;
-      if ((hash >> 8) % 3 === 0) {
-        rects += `<rect x="${x * cell}" y="${y * cell}" width="${cell}" height="${cell}" fill="#0B161E"/>`;
-      }
-    }
-  }
-  const finder = (fx, fy) => {
-    const x = fx * cell;
-    const y = fy * cell;
-    return `<rect x="${x}" y="${y}" width="${cell * 7}" height="${cell * 7}" fill="#0B161E"/><rect x="${x + cell}" y="${y + cell}" width="${cell * 5}" height="${cell * 5}" fill="#ffffff"/><rect x="${x + cell * 2}" y="${y + cell * 2}" width="${cell * 3}" height="${cell * 3}" fill="#0B161E"/>`;
-  };
-  return `<svg viewBox="0 0 ${size * cell} ${size * cell}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="QRIS code"><rect width="100%" height="100%" fill="#ffffff"/>${rects}${finder(0, 0)}${finder(size - 7, 0)}${finder(0, size - 7)}</svg>`;
-}
-
 export default function BookingDialog() {
   const { bookingTourId, bookingPrefill, closeBooking, content, currency, notify, openPolicy } = useApp();
   const site = useSite();
@@ -69,11 +37,7 @@ export default function BookingDialog() {
   const [consent, setConsent] = useState(false);
   const [policy, setPolicy] = useState(false);
   const [payPlan, setPayPlan] = useState('deposit');
-  const [payMethod, setPayMethod] = useState('card');
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardName, setCardName] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvc, setCardCvc] = useState('');
+  const [payMethod, setPayMethod] = useState('qris');
   const [errors, setErrors] = useState({});
   const [processing, setProcessing] = useState(false);
   const [bookingRef, setBookingRef] = useState('');
@@ -107,11 +71,7 @@ export default function BookingDialog() {
     setConsent(false);
     setPolicy(false);
     setPayPlan('deposit');
-    setPayMethod('card');
-    setCardNumber('');
-    setCardName('');
-    setCardExpiry('');
-    setCardCvc('');
+    setPayMethod('qris');
     setErrors({});
     setProcessing(false);
     setBookingRef('');
@@ -135,7 +95,6 @@ export default function BookingDialog() {
   }, [tour, people, pickup]);
 
   const amount = payPlan === 'deposit' ? totals.deposit : totals.total;
-  const payRef = useMemo(() => makeRef(), [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const money = (value) => formatMoney(value, currency);
 
   const fail = (field, message) => {
@@ -160,12 +119,7 @@ export default function BookingDialog() {
       if (!consent) return fail('consent', 'Please accept the terms and privacy policy.');
     }
     if (target === 3) {
-      if (payMethod === 'card') {
-        if (cardNumber.replace(/\D/g, '').length < 15) return fail('cardNumber', 'Enter a valid card number.');
-        if (!cardName.trim()) return fail('cardName', 'Enter the name on the card.');
-        if (!/^\d{2}\/\d{2}$/.test(cardExpiry)) return fail('cardExpiry', 'Use MM/YY.');
-        if (!/^\d{3,4}$/.test(cardCvc)) return fail('cardCvc', 'Enter a valid CVV.');
-      }
+      if (!['qris', 'bank'].includes(payMethod)) return fail('payMethod', 'Choose a payment method.');
       if (!policy) return fail('policy', 'Please accept the cancellation policy.');
     }
     return true;
@@ -174,16 +128,6 @@ export default function BookingDialog() {
   const goStep = (target) => {
     if (target > step && !validateStep(step)) return;
     setStep(target);
-  };
-
-  const handleCardNumber = (value) => {
-    const digits = value.replace(/\D/g, '').slice(0, 19);
-    setCardNumber(digits.replace(/(.{4})/g, '$1 ').trim());
-  };
-
-  const handleExpiry = (value) => {
-    const digits = value.replace(/\D/g, '').slice(0, 4);
-    setCardExpiry(digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits);
   };
 
   const summaryText = () => {
@@ -223,7 +167,33 @@ export default function BookingDialog() {
           `Reference: ${reference}`,
         ].filter(Boolean).join('\n'),
       });
-      setBookingRef(String(payload.booking.id).slice(0, 8).toUpperCase());
+      const bookingId = payload.booking.id;
+      setBookingRef(String(bookingId).slice(0, 8).toUpperCase());
+
+      // QRIS and ATM Bersama go through the real Duitku gateway: create the
+      // transaction server-side, then send the guest to Duitku's payment page.
+      if (payMethod === 'qris' || payMethod === 'bank') {
+        const payment = await api.createPayment({
+          bookingId,
+          method: payMethod === 'qris' ? 'qris' : 'atm_bersama',
+          plan: payPlan === 'deposit' ? 'deposit' : 'full',
+        });
+        const order = payment.payment?.merchantOrderId;
+        if (payment.alreadyPaid && order) {
+          window.location.href = `/payment-result?order=${encodeURIComponent(order)}`;
+          return;
+        }
+        if (payment.payment?.paymentUrl) {
+          window.location.href = payment.payment.paymentUrl;
+          return;
+        }
+        if (order) {
+          window.location.href = `/payment-result?order=${encodeURIComponent(order)}`;
+          return;
+        }
+        throw new Error('Could not start the payment. Please try again.');
+      }
+
       setStep(4);
       notify('Booking request sent.');
     } catch (err) {
@@ -272,7 +242,7 @@ export default function BookingDialog() {
         <div className="dialog-head">
           <span className="kicker">Book your adventure</span>
           <h2 id="bookingTitle">Check availability</h2>
-          <p>Card, bank transfer or QRIS. Complete your booking in three steps.</p>
+          <p>QRIS or ATM Bersama. Complete your booking in three steps.</p>
         </div>
         <ol className="stepper" aria-label="Booking steps">
           <li className={step === 1 ? 'active' : step > 1 ? 'done' : ''}><span>{step > 1 ? '✓' : '1'}</span> Trip</li>
@@ -418,93 +388,34 @@ export default function BookingDialog() {
                 <span className="hint">Charged in IDR</span>
               </div>
               <div className="pay-methods" role="radiogroup" aria-label="Payment method">
-                <label className={`pay-option pay-option-method${payMethod === 'card' ? ' selected' : ''}`}>
-                  <input type="radio" name="payMethod" value="card" checked={payMethod === 'card'} onChange={() => setPayMethod('card')} />
-                  <span className="pay-radio" aria-hidden="true" />
-                  <Icon name="card" className="icon pay-icon" />
-                  <b>Credit / debit card</b>
-                </label>
-                <label className={`pay-option pay-option-method${payMethod === 'bank' ? ' selected' : ''}`}>
-                  <input type="radio" name="payMethod" value="bank" checked={payMethod === 'bank'} onChange={() => setPayMethod('bank')} />
-                  <span className="pay-radio" aria-hidden="true" />
-                  <Icon name="bank" className="icon pay-icon" />
-                  <b>Bank Bersama</b>
-                </label>
                 <label className={`pay-option pay-option-method${payMethod === 'qris' ? ' selected' : ''}`}>
                   <input type="radio" name="payMethod" value="qris" checked={payMethod === 'qris'} onChange={() => setPayMethod('qris')} />
                   <span className="pay-radio" aria-hidden="true" />
                   <Icon name="qr" className="icon pay-icon" />
                   <b>QRIS</b>
                 </label>
+                <label className={`pay-option pay-option-method${payMethod === 'bank' ? ' selected' : ''}`}>
+                  <input type="radio" name="payMethod" value="bank" checked={payMethod === 'bank'} onChange={() => setPayMethod('bank')} />
+                  <span className="pay-radio" aria-hidden="true" />
+                  <Icon name="bank" className="icon pay-icon" />
+                  <b>ATM Bersama</b>
+                </label>
               </div>
+              {errorFor('payMethod')}
 
-              <div className="pay-panel" data-panel="card" hidden={payMethod !== 'card'}>
-                <div className="form-grid card-fields">
-                  <div className={fieldClass('cardNumber') + ' full'}>
-                    <label htmlFor="bkCardNumber">Card number <span className="req">*</span></label>
-                    <input id="bkCardNumber" name="cardNumber" type="text" inputMode="numeric" autoComplete="cc-number" placeholder="1234 5678 9012 3456" maxLength="23" value={cardNumber} onChange={(event) => handleCardNumber(event.target.value)} />
-                    <span className="hint">Your card is charged in IDR.</span>
-                    {errorFor('cardNumber')}
-                  </div>
-                  <div className={fieldClass('cardName') + ' full'}>
-                    <label htmlFor="bkCardName">Name on card <span className="req">*</span></label>
-                    <input id="bkCardName" name="cardName" type="text" autoComplete="cc-name" placeholder="Name on card" value={cardName} onChange={(event) => setCardName(event.target.value)} />
-                    {errorFor('cardName')}
-                  </div>
-                  <div className={fieldClass('cardExpiry')}>
-                    <label htmlFor="bkCardExpiry">Expiry (MM/YY) <span className="req">*</span></label>
-                    <input id="bkCardExpiry" name="cardExpiry" type="text" inputMode="numeric" autoComplete="cc-exp" placeholder="12/30" maxLength="5" value={cardExpiry} onChange={(event) => handleExpiry(event.target.value)} />
-                    {errorFor('cardExpiry')}
-                  </div>
-                  <div className={fieldClass('cardCvc')}>
-                    <label htmlFor="bkCardCvc">CVV <span className="req">*</span></label>
-                    <input id="bkCardCvc" name="cardCvc" type="text" inputMode="numeric" autoComplete="cc-csc" placeholder="123" maxLength="4" value={cardCvc} onChange={(event) => setCardCvc(event.target.value.replace(/\D/g, ''))} />
-                    {errorFor('cardCvc')}
-                  </div>
-                </div>
-              </div>
-
-              <div className="pay-panel" data-panel="bank" hidden={payMethod !== 'bank'}>
-                <div className="va-box">
-                  <small>Bank Bersama · Virtual account</small>
-                  <div className="va-row">
-                    <span className="va-number">{virtualAccount(payRef)}</span>
-                    <button
-                      className="copy-btn"
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(virtualAccount(payRef).replace(/\s+/g, ''));
-                        notify('Virtual account number copied.');
-                      }}
-                    >
-                      <Icon name="copy" /> Copy
-                    </button>
-                  </div>
-                  <div className="va-rows">
-                    <div><span>Account name</span><b>Canyoning Bali</b></div>
-                    <div><span>Amount</span><b>{money(amount)}</b></div>
-                    <div><span>Reference</span><b>{payRef}</b></div>
-                  </div>
-                </div>
-                <p className="hint">Transfer the exact amount to this virtual account. The number expires after 24 hours.</p>
-              </div>
-
-              <div className="pay-panel" data-panel="qris" hidden={payMethod !== 'qris'}>
-                <div className="qris-wrap">
-                  <div className="qris-frame" dangerouslySetInnerHTML={{ __html: qrisSvg(payRef) }} />
-                  <div className="qris-copy">
-                    <b>Scan with any QRIS app</b>
-                    <p>Open your bank or e-wallet app, scan this QR and confirm your payment.</p>
-                    <span className="qris-brand"><Icon name="qr" /> QRIS</span>
-                  </div>
-                </div>
+              <div className="pay-panel">
+                <p className="hint" style={{ marginTop: 4 }}>
+                  {payMethod === 'qris'
+                    ? 'You will be redirected to the secure Duitku page to scan a QRIS code with any bank or e-wallet app.'
+                    : 'You will be redirected to the secure Duitku page to get an ATM Bersama virtual account number.'}
+                </p>
               </div>
 
               <div className="pay-total">
                 <div><small>Pay now</small><strong>{money(amount)}</strong></div>
                 <span className="pay-secure"><Icon name="lock" /> Secure checkout</span>
               </div>
-              <div className="pay-note"><Icon name="lock" /><span>Payments are processed securely. Your card details are encrypted and never stored on our servers.</span></div>
+              <div className="pay-note"><Icon name="lock" /><span>Payments are processed securely by Duitku. Your payment details are never stored on our servers.</span></div>
             </div>
 
             <label className="checkline">

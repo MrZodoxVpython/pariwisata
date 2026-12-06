@@ -33,6 +33,10 @@ export const api = {
     ),
   createBooking: (data) =>
     request('/bookings', { method: 'POST', body: JSON.stringify(data) }),
+  createPayment: (data) =>
+    request('/payments', { method: 'POST', body: JSON.stringify(data) }),
+  getPaymentStatus: (orderId) =>
+    request(`/payments/status/${encodeURIComponent(orderId)}`),
   createContactMessage: (data) =>
     request('/contact', { method: 'POST', body: JSON.stringify(data) }),
 };

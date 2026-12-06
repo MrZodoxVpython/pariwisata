@@ -10,6 +10,7 @@ import { query, isDatabaseConfigured, databaseUrlSource } from './lib/db.js';
 import contentRoutes from './routes/content.js';
 import bookingRoutes from './routes/bookings.js';
 import contactRoutes from './routes/contact.js';
+import paymentRoutes from './routes/payments.js';
 import adminRoutes from './routes/admin/index.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -39,6 +40,8 @@ app.use(
 );
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 app.use(express.json({ limit: '1mb' }));
+// Duitku sends its server-to-server callback as x-www-form-urlencoded.
+app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
 app.get('/api/health', async (req, res) => {
   if (!isDatabaseConfigured) {
@@ -73,6 +76,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api', contentRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/contact', contactRoutes);
+app.use('/api/payments', paymentRoutes);
 
 // Serve the built React app when it exists (single-service VPS/Render deploy).
 // On Vercel the static build is served by the CDN instead.

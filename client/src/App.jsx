@@ -12,6 +12,7 @@ import Articles from './pages/Articles';
 import ArticleDetail from './pages/ArticleDetail';
 import Contact from './pages/Contact';
 import PolicyPage from './pages/PolicyPage';
+import PaymentResult from './pages/PaymentResult';
 import NotFound from './pages/NotFound';
 import BookingDialog from './components/BookingDialog';
 import ArticleDialog from './components/ArticleDialog';
@@ -139,6 +140,7 @@ function AppShell() {
           <Route path="/privacy" element={<PolicyPage type="privacy" />} />
           <Route path="/terms" element={<PolicyPage type="terms" />} />
           <Route path="/cancellation" element={<PolicyPage type="cancellation" />} />
+          <Route path="/payment-result" element={<PaymentResult />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
