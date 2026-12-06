@@ -27,11 +27,17 @@ const LABELS = {
   },
 };
 
+// 12 × 5s ≈ one minute of automatic checks. After that the guest gets a
+// manual "Check again" button instead of an endless poll.
+const MAX_POLLS = 12;
+
 export default function PaymentResult() {
   const [params] = useSearchParams();
   const { currency } = useApp();
   const orderId = params.get('order') || '';
   const [state, setState] = useState({ loading: true, payment: null, error: '' });
+  const [polls, setPolls] = useState(0);
+  const [checking, setChecking] = useState(false);
 
   const load = useMemo(
     () => async () => {
@@ -50,16 +56,29 @@ export default function PaymentResult() {
   );
 
   useEffect(() => {
+    setPolls(0);
     load();
   }, [load]);
 
-  // While the callback is still in flight, poll a few times.
+  // While the callback is still in flight, poll a few times — then stop so we
+  // never hammer the status endpoint (Duitku rate-limits it).
   useEffect(() => {
     if (state.loading || state.error || !state.payment) return undefined;
     if (state.payment.status !== 'pending') return undefined;
-    const timer = setTimeout(load, 5000);
+    if (polls >= MAX_POLLS) return undefined;
+    const timer = setTimeout(() => {
+      setPolls((current) => current + 1);
+      load();
+    }, 5000);
     return () => clearTimeout(timer);
-  }, [state, load]);
+  }, [state, load, polls]);
+
+  const recheck = async () => {
+    setChecking(true);
+    setPolls(0);
+    await load();
+    setChecking(false);
+  };
 
   const payment = state.payment;
   const info = payment ? LABELS[payment.status] || LABELS.pending : null;
@@ -95,8 +114,21 @@ export default function PaymentResult() {
               <div className="summary-line"><span>Status</span><b style={{ color: payment.status === 'paid' ? '#0E7C4A' : undefined }}>{payment.status}</b></div>
             </div>
 
+            {payment.status === 'pending' ? (
+              <p className="hint" style={{ marginTop: 16 }}>
+                {polls >= MAX_POLLS
+                  ? 'Automatic checks have stopped. Use the button below to check again.'
+                  : 'Checking automatically for about a minute…'}
+              </p>
+            ) : null}
+
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 24 }}>
-              <Link className="btn btn-primary" to="/">Back to home</Link>
+              {payment.status === 'pending' ? (
+                <button className="btn btn-primary" type="button" onClick={recheck} disabled={checking}>
+                  {checking ? 'Checking…' : 'Check again'}
+                </button>
+              ) : null}
+              <Link className="btn btn-ghost" to="/">Back to home</Link>
               <Link className="btn btn-ghost" to="/contact">Message the team</Link>
             </div>
           </>
