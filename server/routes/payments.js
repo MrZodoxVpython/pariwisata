@@ -243,14 +243,17 @@ router.post(
 
     await withTransaction(async (client) => {
       // A paid payment is final — a late or duplicate callback must never
-      // downgrade it back to pending/failed.
+      // downgrade it back to pending/failed, and must not overwrite the payload
+      // that proves the payment succeeded.
       const nextStatus = payment.status === 'paid' ? 'paid' : status;
+      const keepStoredPayload = payment.status === 'paid' && !paid;
       await client.query(
         `update public.payments
-           set status = $1, reference = coalesce($2, reference), callback_payload = $3::jsonb,
+           set status = $1, reference = coalesce($2, reference),
+               callback_payload = case when $5 then callback_payload else $3::jsonb end,
                updated_at = now()
          where id = $4`,
-        [nextStatus, payload.reference || null, JSON.stringify(payload), payment.id]
+        [nextStatus, payload.reference || null, JSON.stringify(payload), payment.id, keepStoredPayload]
       );
 
       if (paid && payment.status !== 'paid') {
