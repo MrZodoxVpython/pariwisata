@@ -80,6 +80,58 @@ function fingerprint(value) {
   return crypto.createHash('sha256').update(String(value)).digest('hex').slice(0, 8);
 }
 
+/**
+ * List the payment channels that are actually enabled for this merchant, as
+ * reported by Duitku. Read-only. Returns [{ code, name }] so callers can pick a
+ * valid `paymentMethod` instead of guessing.
+ */
+export async function listPaymentChannels() {
+  const config = duitkuConfig();
+  if (!config.configured) {
+    const error = new Error('Duitku is not configured.');
+    error.status = 503;
+    throw error;
+  }
+
+  const datetime = new Date().toISOString().slice(0, 19).replace('T', ' ');
+  const amount = 10000;
+  const signature = hmac(`${config.merchantCode}${amount}${datetime}`, config.apiKey);
+
+  const response = await fetch(`${config.baseUrl}/paymentmethod/getpaymentmethod`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      merchantcode: config.merchantCode,
+      amount,
+      datetime,
+      signature,
+    }),
+  });
+
+  const text = await response.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = { raw: text };
+  }
+
+  if (!response.ok) {
+    const message = data?.responseMessage || data?.Message || data?.message || `Duitku HTTP ${response.status}`;
+    const error = new Error(message);
+    error.status = 502;
+    error.duitku = data;
+    throw error;
+  }
+
+  const channels = Array.isArray(data?.paymentFee) ? data.paymentFee : [];
+  return channels.map((channel) => ({
+    code: channel.paymentMethod || null,
+    name: channel.paymentName || null,
+    totalFee: channel.totalFee != null ? Number(channel.totalFee) : null,
+  }));
+}
+
 /** Map our public method name to the Duitku payment code. */
 export function paymentCodeFor(method) {
   const config = duitkuConfig();

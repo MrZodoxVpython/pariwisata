@@ -13,7 +13,10 @@ import {
   diagnoseCredentials,
   describeCredentialProblem,
   duitkuConfig,
+  listPaymentChannels,
+  paymentCodeFor,
 } from '../lib/duitku.js';
+
 const router = Router();
 
 const ALLOWED_METHODS = Object.values(PAYMENT_METHODS);
@@ -143,6 +146,28 @@ router.post(
         const { problem, fix } = describeCredentialProblem(diagnosis, duitkuConfig().mode);
         throw httpError(502, `Duitku rejected the request signature. ${problem} ${fix}`, diagnosis.results);
       }
+
+      // "Payment channel not available" means the requested code (e.g. SQ) is
+      // not enabled on this Duitku project. List the codes that are, so the
+      // right one can be configured instead of guessed.
+      if (/payment channel not available/i.test(error.message || '')) {
+        let channels = [];
+        try {
+          channels = await listPaymentChannels();
+        } catch {
+          /* diagnosis is best effort */
+        }
+        const requested = paymentCodeFor(method);
+        const active = channels.map((channel) => `${channel.code} (${channel.name})`).join(', ') || 'none enabled';
+        throw httpError(
+          502,
+          `The "${requested}" payment channel is not enabled on this Duitku project. ` +
+            `Active channels: ${active}. ` +
+            `Enable it in the Duitku dashboard or set DUITKU_QRIS_METHOD / DUITKU_ATM_BERSAMA_METHOD to one of the active codes.`,
+          channels
+        );
+      }
+
       throw error;
     }
 
