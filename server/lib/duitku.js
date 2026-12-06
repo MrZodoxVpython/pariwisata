@@ -270,3 +270,56 @@ export async function checkTransaction(merchantOrderId) {
     signature,
   });
 }
+
+/**
+ * Diagnostic for "Wrong signature" rejections.
+ *
+ * When Duitku rejects a request signature, the usual cause is that the merchant
+ * code and API key come from different environments (sandbox vs production).
+ * This probes the read-only payment-method endpoint on both hosts with the
+ * configured credentials and reports which one accepts them.
+ *
+ * Returns { accepted: 'sandbox'|'production'|null, results: [...] } and never
+ * includes the merchant code or API key in its output.
+ */
+export async function diagnoseCredentials() {
+  const config = duitkuConfig();
+  if (!config.configured) return { accepted: null, results: [] };
+
+  const datetime = new Date().toISOString().slice(0, 19).replace('T', ' ');
+  const amount = 10000;
+  const signature = hmac(`${config.merchantCode}${amount}${datetime}`, config.apiKey);
+
+  const results = [];
+  let accepted = null;
+
+  for (const [name, base] of Object.entries({ sandbox: SANDBOX_BASE, production: PRODUCTION_BASE })) {
+    try {
+      const response = await fetch(`${base}/paymentmethod/getpaymentmethod`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          merchantcode: config.merchantCode,
+          amount,
+          datetime,
+          signature,
+        }),
+      });
+      const text = await response.text();
+      let message = text.slice(0, 120);
+      try {
+        const data = JSON.parse(text);
+        message = data.responseMessage || data.Message || data.message || message;
+      } catch {
+        /* keep raw text */
+      }
+      const ok = response.status === 200;
+      if (ok && !accepted) accepted = name;
+      results.push({ environment: name, status: response.status, accepted: ok, message });
+    } catch (error) {
+      results.push({ environment: name, status: 0, accepted: false, message: error.message });
+    }
+  }
+
+  return { accepted, results };
+}

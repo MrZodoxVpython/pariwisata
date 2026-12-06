@@ -10,8 +10,9 @@ import {
   checkTransaction,
   verifyCallback,
   isDuitkuConfigured,
+  diagnoseCredentials,
+  duitkuConfig,
 } from '../lib/duitku.js';
-
 const router = Router();
 
 const ALLOWED_METHODS = Object.values(PAYMENT_METHODS);
@@ -112,24 +113,39 @@ router.post(
     const merchantOrderId = `CB-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`;
     const productDetails = `Canyoning Bali — ${booking.tour_name} (${booking.date}, ${booking.people} guest(s), ${plan === 'deposit' ? '25% deposit' : 'full payment'})`;
 
-    const transaction = await createTransaction({
-      merchantOrderId,
-      amount,
-      method,
-      productDetails,
-      email: booking.email || '',
-      phoneNumber: booking.whatsapp,
-      customerName: booking.name,
-      callbackUrl: `${baseUrl()}/api/payments/callback`,
-      returnUrl: `${baseUrl()}/payment-result?order=${encodeURIComponent(merchantOrderId)}`,
-      itemDetails: [
-        {
-          name: productDetails.slice(0, 255),
-          price: amount,
-          quantity: 1,
-        },
-      ],
-    });
+    let transaction;
+    try {
+      transaction = await createTransaction({
+        merchantOrderId,
+        amount,
+        method,
+        productDetails,
+        email: booking.email || '',
+        phoneNumber: booking.whatsapp,
+        customerName: booking.name,
+        callbackUrl: `${baseUrl()}/api/payments/callback`,
+        returnUrl: `${baseUrl()}/payment-result?order=${encodeURIComponent(merchantOrderId)}`,
+        itemDetails: [
+          {
+            name: productDetails.slice(0, 255),
+            price: amount,
+            quantity: 1,
+          },
+        ],
+      });
+    } catch (error) {
+      // "Wrong signature" almost always means the merchant code and API key
+      // come from different environments. Probe both hosts so the caller gets
+      // an actionable message instead of the raw Duitku error.
+      if (/wrong signature/i.test(error.message || '')) {
+        const diagnosis = await diagnoseCredentials();
+        const hint = diagnosis.accepted
+          ? `These credentials belong to the ${diagnosis.accepted} environment, but DUITKU_MODE is set to ${duitkuConfig().mode}. Set DUITKU_MODE=${diagnosis.accepted}.`
+          : 'These credentials are not accepted by either environment. Re-copy the merchant code and API key from the same Duitku project (Edit project -> view API key).';
+        throw httpError(502, `Duitku rejected the request signature. ${hint}`, diagnosis.results);
+      }
+      throw error;
+    }
 
     const inserted = await query(
       `insert into public.payments
