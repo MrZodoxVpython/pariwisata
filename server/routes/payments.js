@@ -3,7 +3,7 @@ import { query, withTransaction } from '../lib/db.js';
 import { asyncHandler, httpError, cleanString } from '../lib/http.js';
 import { serializeBooking } from '../lib/serializers.js';
 import { rateLimit } from '../middleware/rateLimit.js';
-import { queueNotification } from '../lib/notifications.js';
+import { queueNotification, dispatchQueued } from '../lib/notifications.js';
 import {
   PAYMENT_METHODS,
   createTransaction,
@@ -317,6 +317,7 @@ router.post(
     if (paid && payment.status !== 'paid') {
       const { rows } = await query('select * from public.booking_requests where id = $1', [payment.booking_id]);
       const booking = rows[0];
+      const queued = [];
       if (booking) {
         const settings = await query(
           `select notify_email, notify_whatsapp,
@@ -334,39 +335,52 @@ router.post(
 
         // Internal copy: tells the owner money arrived.
         if (config.notify_email) {
-          await queueNotification({
+          queued.push(await queueNotification({
             channel: 'email',
             recipient: config.notify_email,
             template: 'booking_confirmed',
             payload: { booking: serialized },
-          });
+          }));
         }
         if (config.notify_whatsapp) {
-          await queueNotification({
+          queued.push(await queueNotification({
             channel: 'whatsapp',
             recipient: config.notify_whatsapp,
             template: 'booking_confirmed',
             payload: { booking: serialized },
-          });
+          }));
         }
 
         // Guest copy: the confirmation the customer actually expects. Both
         // switches are on by default and can be turned off in site settings.
         if (config.notify_customer_email !== false && booking.email) {
-          await queueNotification({
+          queued.push(await queueNotification({
             channel: 'email',
             recipient: booking.email,
             template: 'customer_payment_received',
             payload: { booking: serialized, payment: paymentInfo },
-          });
+          }));
         }
         if (config.notify_customer_whatsapp !== false && booking.whatsapp) {
-          await queueNotification({
+          queued.push(await queueNotification({
             channel: 'whatsapp',
             recipient: booking.whatsapp,
             template: 'customer_payment_received',
             payload: { booking: serialized, payment: paymentInfo },
-          });
+          }));
+        }
+
+        // Send right away. The Vercel Hobby plan only allows a daily cron, so
+        // waiting for it would delay the guest's confirmation by up to a day.
+        // Failures here are harmless: the rows stay `queued` and the cron or
+        // the admin "Dispatch" button retries them.
+        const ids = queued.filter(Boolean).map((row) => row.id);
+        if (ids.length) {
+          try {
+            await dispatchQueued(ids.length, { ids });
+          } catch (error) {
+            console.error('Immediate notification dispatch failed:', error.message);
+          }
         }
       }
     }

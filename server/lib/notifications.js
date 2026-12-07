@@ -219,14 +219,26 @@ export async function queueReminders() {
 /**
  * Sends queued notifications. Safe to call from a cron job: each row is
  * marked sent/failed independently so one bad recipient cannot block others.
+ *
+ * Pass `ids` to send only specific rows — the payment callback uses this to
+ * deliver the confirmation immediately instead of waiting for the cron, which
+ * on the Vercel Hobby plan only runs once a day.
  */
-export async function dispatchQueued(limit = 20) {
+export async function dispatchQueued(limit = 20, { ids = null } = {}) {
+  const params = [];
+  let filter = '';
+  if (Array.isArray(ids) && ids.length) {
+    params.push(ids);
+    filter = `and id = any($${params.length}::bigint[])`;
+  }
+  params.push(limit);
+
   const { rows } = await query(
     `select * from public.notifications
-     where status = 'queued' and attempts < 3
+     where status = 'queued' and attempts < 3 ${filter}
      order by created_at
-     limit $1`,
-    [limit]
+     limit $${params.length}`,
+    params
   );
 
   let sent = 0;

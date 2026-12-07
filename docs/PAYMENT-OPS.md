@@ -17,7 +17,7 @@ Audit terhadap 7 klaim pitch "integrasi payment beres":
 | Invoice / payment link otomatis dari form | ✅ Sudah | `BookingDialog.jsx` → `POST /api/payments` → redirect `paymentUrl` |
 | Webhook diverifikasi + idempotency | ✅ Sudah, teruji | `verifyCallback` HMAC-SHA256 v2, cek amount, `paid` bersifat final, unique index `payments_merchant_order_id_key` |
 | Order lunas masuk database rapi | ✅ Sudah (DB, bukan Google Sheet) | `payments`, `booking_requests` → `confirmed` + `paid_at`, `booking_status_history`, `audit_logs` |
-| Notif WA/email otomatis saat order lunas | ✅ Setelah hardening | Sebelumnya hanya ke admin & cron 1×/hari. Sekarang ada notif ke **guest** dan cron 15 menit |
+| Notif WA/email otomatis saat order lunas | ✅ Setelah hardening | Sebelumnya hanya ke admin & menunggu cron harian. Sekarang ada notif ke **guest** dan dikirim segera setelah callback |
 | Log + retry kalau webhook gagal | ✅ Setelah hardening | Tabel `webhook_logs` mencatat semua callback (accepted/rejected/duplicate). Retry notifikasi `attempts < 3` |
 | Uang langsung ke akun gateway client | ✅ By design | Tidak ada rekening perantara |
 | Google Sheet | ❌ Tidak ada | Tidak ada integrasi Sheets sama sekali. Perlu pekerjaan terpisah |
@@ -76,13 +76,17 @@ Sekarang, saat callback `paid` diterima:
 - Bisa dimatikan per-kanal lewat dua switch baru di **Admin → Settings → Customer
   confirmations**: `notify_customer_email`, `notify_customer_whatsapp` (default aktif).
 
-### 2.4 Cron lebih sering
+### 2.4 Notifikasi terkirim segera setelah pembayaran
 
-`vercel.json` diubah dari `0 3 * * *` (sekali sehari jam 3 pagi) menjadi
-`*/15 * * * *` (tiap 15 menit). Order lunas jam 10 pagi tidak lagi menunggu besok.
+`vercel.json` tetap `0 3 * * *` (sekali sehari) karena **Vercel Hobby hanya
+mengizinkan cron 1×/hari** — jadwal 15 menit membuat deploy gagal.
 
-> Vercel Hobby membatasi jumlah cron; kalau deploy menolak jadwal 15 menit, naikkan ke
-> `0 * * * *` (tiap jam) atau pakai cron-job.org (lihat README bagian notifikasi).
+Sebagai gantinya, callback `paid` langsung memanggil `dispatchQueued(ids)` untuk
+baris notifikasi yang baru dibuat, jadi guest dapat konfirmasi dalam hitungan detik.
+Kalau pengiriman gagal (mis. `RESEND_API_KEY` kosong), baris tetap `queued` dan cron
+harian / tombol **Dispatch** di admin akan mencoba ulang (`attempts < 3`).
+
+> Kalau nanti pindah ke Vercel Pro, jadwal bisa dirapatkan ke `*/15 * * * *`.
 
 ### 2.5 Halaman admin **Payments**
 
