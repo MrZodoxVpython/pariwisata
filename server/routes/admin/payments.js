@@ -3,10 +3,11 @@ import { query } from '../../lib/db.js';
 import { asyncHandler, httpError, cleanString } from '../../lib/http.js';
 import { writeAudit } from '../../lib/audit.js';
 import { checkTransaction, isDuitkuConfigured } from '../../lib/duitku.js';
+import { BITCOIN_METHOD } from '../../lib/bitcoin.js';
+import { notifyPaidBooking } from '../../lib/paymentConfirm.js';
 import { expireStalePayments } from '../../lib/notifications.js';
 import {
   sheetsConfigured,
-  enqueueSheetExport,
   dispatchSheetExports,
   testSheetConnection,
 } from '../../lib/sheets.js';
@@ -31,6 +32,12 @@ function serializePayment(row) {
     // Raw QRIS payload. Not rendered as an image, but it is the only way to
     // tell which issuer a sandbox QR belongs to (e.g. ID.CO.SHOPEE.WWW).
     qrString: row.qr_string,
+    // Manual Bitcoin invoice: the address and the BTC amount locked at the
+    // quoted rate, plus the txid the guest submitted (if any).
+    bitcoinAddress: row.bitcoin_address || null,
+    bitcoinAmount: row.bitcoin_amount != null ? Number(row.bitcoin_amount) : null,
+    bitcoinRate: row.bitcoin_rate != null ? Number(row.bitcoin_rate) : null,
+    btcTxid: row.btc_txid || null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     expiresAt: row.expires_at,
@@ -321,14 +328,20 @@ router.get(
 router.post(
   '/:id/recheck',
   asyncHandler(async (req, res) => {
-    if (!isDuitkuConfigured()) throw httpError(503, 'Duitku is not configured.');
-
     const { rows } = await query('select * from public.payments where id = $1', [req.params.id]);
     const payment = rows[0];
     if (!payment) throw httpError(404, 'Payment not found.');
     if (payment.status === 'paid') {
       return res.json({ success: true, payment: serializePayment(payment), changed: false });
     }
+
+    // Bitcoin is settled outside any gateway: there is no remote status to
+    // ask for. Confirm it by hand with POST /:id/mark-paid instead.
+    if (payment.payment_method === BITCOIN_METHOD) {
+      throw httpError(400, 'Bitcoin payments are confirmed manually. Use "Mark paid" once the transfer is on-chain.');
+    }
+
+    if (!isDuitkuConfigured()) throw httpError(503, 'Duitku is not configured.');
 
     const remote = await checkTransaction(payment.merchant_order_id);
     let changed = false;
@@ -346,16 +359,13 @@ router.post(
       );
       changed = true;
 
-      // A manual recheck can be the moment we learn the money arrived, so the
-      // spreadsheet must be updated here too — same queue as the callback.
-      const bookingRows = await query('select * from public.booking_requests where id = $1', [payment.booking_id]);
-      const sheetRow = await enqueueSheetExport({ ...payment, status: 'paid' }, bookingRows.rows[0]);
-      if (sheetRow?.id) {
-        try {
-          await dispatchSheetExports(1, { ids: [sheetRow.id] });
-        } catch (error) {
-          console.error('Immediate sheet export failed:', error.message);
-        }
+      // A manual recheck can be the moment we learn the money arrived, so it
+      // must produce the same side effects as the callback: owner + guest
+      // notifications and the Google Sheet mirror.
+      try {
+        await notifyPaidBooking({ ...payment, status: 'paid' });
+      } catch (error) {
+        console.error('Post-payment notifications failed:', error.message);
       }
     } else if (remote?.statusCode === '02' && payment.status === 'pending') {
       await query(
@@ -381,6 +391,67 @@ router.post(
       remote: remote ? { statusCode: remote.statusCode, statusMessage: remote.statusMessage } : null,
       changed,
     });
+  })
+);
+
+/**
+ * POST /api/admin/payments/:id/mark-paid — confirm a manual Bitcoin payment.
+ *
+ * Bitcoin is settled outside any gateway, so this is the only way an invoice
+ * becomes paid. Guarded so it can never be used to fake a Duitku payment: only
+ * `bitcoin` rows are accepted, and a paid row is left untouched.
+ */
+router.post(
+  '/:id/mark-paid',
+  asyncHandler(async (req, res) => {
+    const { rows } = await query('select * from public.payments where id = $1', [req.params.id]);
+    const payment = rows[0];
+    if (!payment) throw httpError(404, 'Payment not found.');
+    if (payment.payment_method !== BITCOIN_METHOD) {
+      throw httpError(400, 'Only manual Bitcoin payments can be confirmed this way.');
+    }
+    if (payment.status === 'paid') {
+      return res.json({ success: true, payment: serializePayment(payment), changed: false });
+    }
+
+    const txid = cleanString(req.body?.txid, 64);
+    if (txid && !/^[0-9a-f]{64}$/i.test(txid)) {
+      throw httpError(400, 'Enter the 64-character Bitcoin transaction ID.');
+    }
+
+    await query(
+      `update public.payments
+          set status = 'paid',
+              btc_txid = coalesce($1, btc_txid),
+              updated_at = now()
+        where id = $2`,
+      [txid ? txid.toLowerCase() : null, payment.id]
+    );
+    await query(
+      `update public.booking_requests
+          set status = 'confirmed', paid_at = now(), updated_at = now()
+        where id = $1 and status = 'pending'`,
+      [payment.booking_id]
+    );
+
+    const fresh = await query('select * from public.payments where id = $1', [payment.id]);
+
+    // Same side effects as the Duitku callback: owner + guest notifications and
+    // the Google Sheet mirror.
+    try {
+      await notifyPaidBooking({ ...fresh.rows[0], status: 'paid' });
+    } catch (error) {
+      console.error('Post-payment notifications failed:', error.message);
+    }
+
+    await writeAudit(req, {
+      action: 'mark_paid',
+      entity: 'payment',
+      entityId: payment.id,
+      diff: { method: payment.payment_method, txid: txid || null },
+    });
+
+    res.json({ success: true, payment: serializePayment(fresh.rows[0]), changed: true });
   })
 );
 

@@ -316,6 +316,7 @@ export const ZH_DICTIONARY = {
   // ---- Booking ----
   'Book your adventure': '预订你的探险',
   'Card, bank transfer or QRIS. Complete your booking in three steps.': '银行卡、银行转账或 QRIS。三步完成预订。',
+  'QRIS, ATM Bersama or Bitcoin. Complete your booking in three steps.': 'QRIS、ATM Bersama 或 Bitcoin。三步完成预订。',
   'Booking steps': '预订步骤',
   'Trip': '行程',
   'Payment': '支付',
@@ -399,6 +400,13 @@ export const ZH_DICTIONARY = {
   'Close booking form': '关闭预订表单',
   'Payment amount': '支付金额',
   'Payment method': '支付方式',
+  'ATM Bersama': 'ATM Bersama',
+  'Bitcoin': 'Bitcoin',
+  'You will be redirected to the secure Duitku page to scan a QRIS code with any bank or e-wallet app.': '你将跳转到安全的 Duitku 页面，使用任意银行或电子钱包应用扫描 QRIS 码。',
+  'You will be redirected to the secure Duitku page to get an ATM Bersama virtual account number.': '你将跳转到安全的 Duitku 页面，获取 ATM Bersama 虚拟账户号码。',
+  'You will receive a Bitcoin invoice with an address and the exact BTC amount. Send the transfer, then confirm it on the next page.': '你将收到包含地址和确切 BTC 金额的 Bitcoin 发票。完成转账后，在下一页确认。',
+  'Payments are processed securely by Duitku. Your payment details are never stored on our servers.': '支付由 Duitku 安全处理。你的支付信息绝不会存储在我们的服务器上。',
+  'Bitcoin is settled on-chain. The rate is locked for this invoice, and the team confirms your transfer once it is visible on the network.': 'Bitcoin 在链上结算。汇率已为此发票锁定，团队会在链上看到你的转账后确认。',
 
   // ---- Validation ----
   'Choose a canyon.': '请选择峡谷。',

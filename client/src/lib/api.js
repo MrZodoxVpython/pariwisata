@@ -37,6 +37,8 @@ export const api = {
     request('/payments', { method: 'POST', body: JSON.stringify(data) }),
   getPaymentStatus: (orderId) =>
     request(`/payments/status/${encodeURIComponent(orderId)}`),
+  submitBitcoinTxid: (data) =>
+    request('/payments/bitcoin/txid', { method: 'POST', body: JSON.stringify(data) }),
   createContactMessage: (data) =>
     request('/contact', { method: 'POST', body: JSON.stringify(data) }),
 };

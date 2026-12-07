@@ -13,6 +13,7 @@ import contactRoutes from './routes/contact.js';
 import paymentRoutes from './routes/payments.js';
 import adminRoutes from './routes/admin/index.js';
 import { paymentConfigSummary } from './lib/duitku.js';
+import { bitcoinConfigSummary } from './lib/bitcoin.js';
 import { sheetsConfigured } from './lib/sheets.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -67,6 +68,7 @@ app.get('/api/health', async (req, res) => {
       // Non-secret diagnostic: shows whether Duitku env vars reached this
       // deployment, without exposing the merchant code or API key.
       payments: paymentConfigSummary(),
+      bitcoin: bitcoinConfigSummary(),
       // Same idea for the optional integrations: tells us whether the env
       // vars arrived without revealing the secret values.
       integrations: {

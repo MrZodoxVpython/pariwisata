@@ -903,6 +903,18 @@
     .qris-copy p{font-size:10px;color:var(--muted);line-height:1.5;margin-bottom:7px}
     .qris-brand{display:inline-flex;align-items:center;gap:5px;font-size:9px;font-weight:800;color:var(--brand-dark);background:var(--bg-qa);border-radius:999px;padding:4px 8px;letter-spacing:.05em}
     .qris-brand .icon{width:11px;height:11px}
+    /* Manual Bitcoin invoice */
+    .btc-box{background:var(--bg-qa);border:1px solid var(--border-light);border-radius:14px;padding:14px 15px;margin-top:14px}
+    .btc-box h4{font-size:12px;margin:0 0 8px;display:flex;align-items:center;gap:6px}
+    .btc-box h4 .icon{width:15px;height:15px;color:var(--brand-dark)}
+    .btc-amount{font-size:24px;letter-spacing:-.04em;font-weight:800;color:var(--ink);line-height:1.1}
+    .btc-amount small{display:block;font-size:9px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+    .btc-address{display:flex;align-items:flex-start;gap:8px;background:var(--bg-white);border:1px solid var(--border-light);border-radius:10px;padding:9px 11px;margin-top:10px}
+    .btc-address code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.5;color:var(--ink);word-break:break-all;flex:1}
+    .btc-note{font-size:10.5px;color:var(--muted);line-height:1.55;margin-top:10px}
+    .btc-form{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+    .btc-form input{flex:1;min-width:200px;border:1px solid var(--border-input);border-radius:10px;padding:10px 12px;font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg-input);color:var(--ink)}
+    .btc-ok{font-size:11px;font-weight:700;color:var(--pay-status-text);margin-top:8px}
     .pay-total{display:flex;align-items:center;justify-content:space-between;gap:14px;background:var(--bg-inverse);color:var(--text-inverse);border-radius:13px;padding:13px 15px;margin-top:11px}
     .pay-total small{display:block;font-size:9px;text-transform:uppercase;letter-spacing:.1em;color:var(--text-on-dark);font-weight:800}
     .pay-total strong{display:block;font-size:20px;letter-spacing:-.045em;line-height:1.15;margin-top:1px}

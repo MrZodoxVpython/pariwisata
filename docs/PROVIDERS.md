@@ -82,6 +82,9 @@ Di-set di **Vercel → Project → Settings → Environment Variables**, lalu
 | `DUITKU_QRIS_METHOD` | Default `SQ`. |
 | `DUITKU_ATM_BERSAMA_METHOD` | Default `A1`. |
 | `DUITKU_EXPIRY_MINUTES` | Default 60. QRIS dipotong ke ≤60, ATM Bersama ≤1440. |
+| `BITCOIN_ADDRESS` | Alamat BTC penerima. Kosong ⇒ invoice Bitcoin tidak dibuat. |
+| `BITCOIN_IDR_RATE` | Fallback kurs IDR per 1 BTC bila CoinGecko gagal. |
+| `BITCOIN_EXPIRY_MINUTES` | Default 60. Masa berlaku invoice dan kunci kurs. |
 | `VITE_API_BASE_URL` | Client. `/api` untuk deploy satu domain. |
 | `VITE_DEV_API_TARGET` | Client dev proxy. Default `http://localhost:3101`. |
 
@@ -278,8 +281,10 @@ memperbaiki.
 
 ## 5. Duitku — payment gateway
 
-Satu-satunya jalur pembayaran online. Kode di `server/lib/duitku.js`, route di
-`server/routes/payments.js`.
+Satu-satunya jalur pembayaran online lewat gateway. Kode di `server/lib/duitku.js`,
+route di `server/routes/payments.js`.
+
+> Bitcoin **bukan** channel Duitku. Bitcoin punya alur manual sendiri (bagian 5b).
 
 ### Dua channel yang ditawarkan
 
@@ -376,6 +381,53 @@ asli akan menolaknya. Untuk uji end-to-end, pakai **ATM Bersama**:
 | `400 Bad Signature` di `webhook_logs` | API key di server ≠ API key yang dipakai Duitku mengirim callback. |
 
 Detail operasional lengkap: [`PAYMENT-OPS.md`](PAYMENT-OPS.md).
+
+---
+
+## 5b. Bitcoin — settlement manual
+
+Duitku tidak punya channel Bitcoin, jadi Bitcoin sengaja **tidak** lewat gateway
+apa pun. Kode di `server/lib/bitcoin.js`, route di `server/routes/payments.js`,
+konfirmasi admin di `server/routes/admin/payments.js`.
+
+### Alur
+
+| Langkah | Endpoint | Efek |
+|---|---|---|
+| 1 | `POST /api/payments` `{ method: "bitcoin" }` | Invoice dibuat: `bitcoin_address`, `bitcoin_amount`, `bitcoin_rate`, `expires_at` |
+| 2 | Guest membayar on-chain memakai alamat/BIP21 di `/payment-result` | — |
+| 3 | `POST /api/payments/bitcoin/txid` (opsional) | Menyimpan `btc_txid`; **tidak** menandai lunas |
+| 4 | `POST /api/admin/payments/:id/mark-paid` | `paid` + booking `confirmed` + notifikasi + Sheet |
+
+`GET /api/admin/payments/:id/recheck` menolak payment Bitcoin dengan 400: tidak ada
+status remote yang bisa ditanyakan. Satu-satunya cara lunas adalah **Mark paid**.
+
+### Kurs dan nominal
+
+- `getBitcoinIdrRate()` memanggil
+  `api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=idr`, cache 5 menit.
+- Bila CoinGecko tidak terjangkau: pakai `BITCOIN_IDR_RATE`, lalu cache lama.
+- `btcAmountFor()` membulatkan ke 8 desimal (satoshi). Nominal dan kurs **dikunci
+  per invoice** — perubahan kurs tidak mengubah invoice yang sudah terbit.
+- BIP21 (`buildBitcoinUri`) menyertakan `amount`, `label=Canyoning Bali`, dan
+  `message=<merchantOrderId>` agar wallet menampilkan referensi order.
+
+### Konfigurasi
+
+| Variable | Efek kalau kosong |
+|---|---|
+| `BITCOIN_ADDRESS` | Invoice tidak bisa dibuat; opsi Bitcoin tidak berguna. |
+| `BITCOIN_IDR_RATE` | Hanya CoinGecko yang dipakai; kalau CoinGecko down, pembuatan invoice gagal saat cache kosong. |
+| `BITCOIN_EXPIRY_MINUTES` | Default 60. |
+
+### Kalau gagal
+
+| Gejala | Arti |
+|---|---|
+| `503 Bitcoin payments are not configured yet.` | `BITCOIN_ADDRESS` kosong di deployment aktif. |
+| `503 Could not get a Bitcoin rate` | CoinGecko gagal **dan** `BITCOIN_IDR_RATE` kosong. |
+| Admin menekan **Recheck** pada baris Bitcoin | Ditolak 400 — pakai **Mark paid**. |
+| Guest mengirim txid tapi status tetap `pending` | Normal: txid hanya petunjuk. Admin harus memverifikasi on-chain. |
 
 ---
 

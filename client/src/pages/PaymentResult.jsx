@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import api from '../lib/api';
+import Icon from '../components/Icon';
 import { formatMoney } from '../lib/format';
 import { useApp } from '../context/AppContext';
 
@@ -18,7 +19,7 @@ const LABELS = {
   failed: {
     title: 'Payment not completed',
     tone: 'error',
-    text: 'Duitku reported that the payment was not completed. No charge was taken. You can go back and try again with QRIS or ATM Bersama.',
+    text: 'Duitku reported that the payment was not completed. No charge was taken. You can go back and try again with QRIS, ATM Bersama or Bitcoin.',
   },
   expired: {
     title: 'Payment expired',
@@ -32,17 +33,40 @@ const LABELS = {
   },
 };
 
+const METHOD_LABELS = {
+  qris: 'QRIS',
+  atm_bersama: 'ATM Bersama',
+  bitcoin: 'Bitcoin',
+};
+
+const BITCOIN_PENDING = {
+  title: 'Send your Bitcoin payment',
+  tone: 'pending',
+  text: 'Send the exact BTC amount to the address below. Your booking is confirmed as soon as our team verifies the transfer on-chain.',
+};
+
+const TXID_RE = /^[0-9a-f]{64}$/i;
+
 // 12 × 5s ≈ one minute of automatic checks. After that the guest gets a
 // manual "Check again" button instead of an endless poll.
 const MAX_POLLS = 12;
 
+function btcAmount(value) {
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount <= 0) return '—';
+  return `${amount.toFixed(8).replace(/0+$/, '').replace(/\.$/, '')} BTC`;
+}
+
 export default function PaymentResult() {
   const [params] = useSearchParams();
-  const { currency } = useApp();
+  const { currency, notify } = useApp();
   const orderId = params.get('order') || '';
   const [state, setState] = useState({ loading: true, payment: null, error: '' });
   const [polls, setPolls] = useState(0);
   const [checking, setChecking] = useState(false);
+  const [txid, setTxid] = useState('');
+  const [savingTxid, setSavingTxid] = useState(false);
+  const [txidError, setTxidError] = useState('');
 
   const load = useMemo(
     () => async () => {
@@ -65,18 +89,23 @@ export default function PaymentResult() {
     load();
   }, [load]);
 
+  const payment = state.payment;
+  const isBitcoin = payment?.paymentMethod === 'bitcoin';
+
   // While the callback is still in flight, poll a few times — then stop so we
-  // never hammer the status endpoint (Duitku rate-limits it).
+  // never hammer the status endpoint (Duitku rate-limits it). Bitcoin has no
+  // remote status to ask for, so polling is skipped.
   useEffect(() => {
-    if (state.loading || state.error || !state.payment) return undefined;
-    if (state.payment.status !== 'pending') return undefined;
+    if (state.loading || state.error || !payment) return undefined;
+    if (payment.status !== 'pending') return undefined;
+    if (payment.paymentMethod === 'bitcoin') return undefined;
     if (polls >= MAX_POLLS) return undefined;
     const timer = setTimeout(() => {
       setPolls((current) => current + 1);
       load();
     }, 5000);
     return () => clearTimeout(timer);
-  }, [state, load, polls]);
+  }, [state, payment, load, polls]);
 
   const recheck = async () => {
     setChecking(true);
@@ -85,8 +114,40 @@ export default function PaymentResult() {
     setChecking(false);
   };
 
-  const payment = state.payment;
-  const info = payment ? LABELS[payment.status] || LABELS.pending : null;
+  const copy = async (value, message) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      notify(message || 'Copied.');
+    } catch (error) {
+      notify('Could not copy automatically. Select the text and copy it manually.', 'error');
+    }
+  };
+
+  const submitTxid = async (event) => {
+    event.preventDefault();
+    setTxidError('');
+    const value = txid.trim();
+    if (!TXID_RE.test(value)) {
+      setTxidError('Enter the 64-character Bitcoin transaction ID.');
+      return;
+    }
+    setSavingTxid(true);
+    try {
+      const payload = await api.submitBitcoinTxid({ orderId, txid: value });
+      setState((current) => ({ ...current, payment: payload.payment }));
+      notify('Transaction ID saved. We will verify it on-chain.');
+    } catch (error) {
+      setTxidError(error.details?.[0]?.message || error.message || 'Could not save the transaction ID.');
+    } finally {
+      setSavingTxid(false);
+    }
+  };
+
+  const info = payment
+    ? payment.status === 'pending' && isBitcoin
+      ? BITCOIN_PENDING
+      : LABELS[payment.status] || LABELS.pending
+    : null;
 
   return (
     <section className="page-section" style={{ minHeight: '65vh' }}>
@@ -114,12 +175,73 @@ export default function PaymentResult() {
               {payment.reference ? (
                 <div className="summary-line"><span>Duitku reference</span><b>{payment.reference}</b></div>
               ) : null}
-              <div className="summary-line"><span>Method</span><b>{payment.paymentMethod === 'qris' ? 'QRIS' : 'ATM Bersama'}</b></div>
+              <div className="summary-line">
+                <span>Method</span>
+                <b>{METHOD_LABELS[payment.paymentMethod] || payment.paymentMethod}</b>
+              </div>
               <div className="summary-line"><span>Amount</span><b>{formatMoney(payment.amount, currency)}</b></div>
               <div className="summary-line"><span>Status</span><b style={{ color: payment.status === 'paid' ? '#0E7C4A' : undefined }}>{payment.status}</b></div>
             </div>
 
-            {payment.status === 'pending' ? (
+            {isBitcoin ? (
+              <div className="btc-box">
+                <h4><Icon name="bitcoin" /> Bitcoin invoice</h4>
+                <div className="btc-amount">
+                  <small>Amount to send</small>
+                  {btcAmount(payment.bitcoinAmount)}
+                </div>
+
+                {payment.bitcoinAddress ? (
+                  <div className="btc-address">
+                    <code>{payment.bitcoinAddress}</code>
+                    <button
+                      className="copy-btn"
+                      type="button"
+                      onClick={() => copy(payment.bitcoinAddress, 'Bitcoin address copied.')}
+                    >
+                      Copy
+                    </button>
+                  </div>
+                ) : null}
+
+                {payment.bitcoinUri ? (
+                  <div style={{ marginTop: 12 }}>
+                    <a className="btn btn-primary" href={payment.bitcoinUri}>Open in wallet</a>
+                  </div>
+                ) : null}
+
+                <p className="btc-note">
+                  Send the exact BTC amount shown — a different amount can delay confirmation.
+                  {payment.expiresAt
+                    ? ` The rate is locked until ${new Date(payment.expiresAt).toLocaleString('en-GB')}.`
+                    : ' The rate is locked for this invoice.'}
+                </p>
+
+                {payment.status === 'pending' ? (
+                  payment.btcTxid ? (
+                    <p className="btc-ok">
+                      Transaction ID saved: <code>{payment.btcTxid}</code>. We will confirm it on-chain.
+                    </p>
+                  ) : (
+                    <form className="btc-form" onSubmit={submitTxid}>
+                      <input
+                        type="text"
+                        placeholder="Bitcoin transaction ID (optional)"
+                        value={txid}
+                        onChange={(event) => setTxid(event.target.value)}
+                        aria-label="Bitcoin transaction ID"
+                      />
+                      <button className="btn btn-ghost" type="submit" disabled={savingTxid}>
+                        {savingTxid ? 'Saving…' : 'Submit txid'}
+                      </button>
+                    </form>
+                  )
+                ) : null}
+                {txidError ? <p className="error" style={{ display: 'block', marginTop: 8 }}>{txidError}</p> : null}
+              </div>
+            ) : null}
+
+            {payment.status === 'pending' && !isBitcoin ? (
               <p className="hint" style={{ marginTop: 16 }}>
                 {polls >= MAX_POLLS
                   ? 'Automatic checks have stopped. Use the button below to check again.'
@@ -130,7 +252,7 @@ export default function PaymentResult() {
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 24 }}>
               {payment.status === 'pending' ? (
                 <button className="btn btn-primary" type="button" onClick={recheck} disabled={checking}>
-                  {checking ? 'Checking…' : 'Check again'}
+                  {checking ? 'Checking…' : isBitcoin ? 'Refresh status' : 'Check again'}
                 </button>
               ) : null}
               <Link className="btn btn-ghost" to="/">Back to home</Link>

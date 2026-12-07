@@ -11,6 +11,23 @@ const STATUSES = ['', 'pending', 'paid', 'failed', 'expired', 'cancelled'];
 const OUTCOMES = ['', 'accepted', 'rejected', 'duplicate'];
 const SHEET_STATUSES = ['', 'queued', 'sent', 'failed', 'skipped'];
 
+const METHOD_LABELS = {
+  qris: 'QRIS',
+  atm_bersama: 'ATM Bersama',
+  bitcoin: 'Bitcoin',
+};
+
+function methodLabel(method) {
+  return METHOD_LABELS[method] || method || '—';
+}
+
+/** Format a BTC amount without trailing zeros. */
+function btc(value) {
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount <= 0) return '—';
+  return `${amount.toFixed(8).replace(/0+$/, '').replace(/\.$/, '')} BTC`;
+}
+
 function SheetTable({ rows, loading, onResend }) {
   return (
     <DataTable
@@ -153,6 +170,32 @@ export default function Payments() {
     try {
       const payload = await adminApi.post('/payments/expire-stale');
       setNotice(`${payload.expired} pending payment(s) marked expired.`);
+      loadPayments();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  // Bitcoin is settled outside any gateway, so the only way to confirm the
+  // transfer is on-chain is this manual action.
+  const markPaid = async (row) => {
+    setError('');
+    setNotice('');
+    const txid = row.btcTxid || '';
+    const label = row.merchantOrderId || row.id;
+    if (!window.confirm(`Mark ${label} as paid? This confirms the booking and notifies the guest.`)) return;
+    try {
+      const payload = await adminApi.post(`/payments/${row.id}/mark-paid`, { txid: txid || undefined });
+      setNotice(
+        payload.changed
+          ? `Payment ${label} marked paid.`
+          : `Payment ${label} was already paid.`
+      );
+      setDetail((current) =>
+        current && current.payment?.id === row.id
+          ? { ...current, payment: payload.payment }
+          : current
+      );
       loadPayments();
     } catch (err) {
       setError(err.message);
@@ -302,23 +345,35 @@ export default function Payments() {
               { key: 'bookingName', label: 'Guest' },
               { key: 'bookingTour', label: 'Tour' },
               { key: 'amount', label: 'Amount', render: (value) => formatMoney(value) },
-              { key: 'paymentMethod', label: 'Method' },
+              { key: 'paymentMethod', label: 'Method', render: (value) => methodLabel(value) },
               { key: 'status', label: 'Status', render: (value) => <StatusBadge status={value} /> },
               {
                 key: 'id',
                 label: 'Actions',
-                render: (_, row) => (
-                  <button
-                    type="button"
-                    className="admin-btn ghost sm"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      recheck(row);
-                    }}
-                  >
-                    Recheck
-                  </button>
-                ),
+                render: (_, row) =>
+                  row.paymentMethod === 'bitcoin' && row.status !== 'paid' ? (
+                    <button
+                      type="button"
+                      className="admin-btn sm"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        markPaid(row);
+                      }}
+                    >
+                      Mark paid
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="admin-btn ghost sm"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        recheck(row);
+                      }}
+                    >
+                      Recheck
+                    </button>
+                  ),
               },
             ]}
           />
@@ -341,10 +396,40 @@ export default function Payments() {
             <p><strong>Order:</strong> {detail.payment.merchantOrderId}</p>
             <p><strong>Reference:</strong> {detail.payment.reference || '—'}</p>
             <p><strong>Amount:</strong> {formatMoney(detail.payment.amount)}</p>
-            <p><strong>Method:</strong> {detail.payment.paymentMethod === 'qris' ? 'QRIS' : 'ATM Bersama'}</p>
+            <p><strong>Method:</strong> {methodLabel(detail.payment.paymentMethod)}</p>
             <p><strong>Status:</strong> <StatusBadge status={detail.payment.status} /></p>
             <p><strong>Guest:</strong> {detail.payment.bookingName || '—'} · {detail.payment.bookingTour || '—'}</p>
             <p><strong>Booking status:</strong> {detail.payment.bookingStatus || '—'}</p>
+
+            {/* Manual Bitcoin invoice: the guest paid on-chain, so an admin has
+                to verify the transfer and confirm it here. */}
+            {detail.payment.paymentMethod === 'bitcoin' ? (
+              <>
+                <p>
+                  <strong>BTC amount:</strong> <code className="admin-code">{btc(detail.payment.bitcoinAmount)}</code>
+                  {detail.payment.bitcoinRate ? (
+                    <span className="admin-muted"> (rate {formatMoney(detail.payment.bitcoinRate)} / BTC)</span>
+                  ) : null}
+                </p>
+                <p>
+                  <strong>BTC address:</strong>{' '}
+                  <code className="admin-code">{detail.payment.bitcoinAddress || '—'}</code>
+                </p>
+                <p>
+                  <strong>Guest txid:</strong>{' '}
+                  {detail.payment.btcTxid ? (
+                    <code className="admin-code admin-clamp">{detail.payment.btcTxid}</code>
+                  ) : (
+                    <span className="admin-muted">not submitted yet</span>
+                  )}
+                </p>
+                {detail.payment.status !== 'paid' ? (
+                  <button type="button" className="admin-btn" onClick={() => markPaid(detail.payment)}>
+                    Mark paid
+                  </button>
+                ) : null}
+              </>
+            ) : null}
 
             {/* The VA number and the Duitku link are the only way to settle a
                 sandbox transaction by hand, so they must be visible here. */}

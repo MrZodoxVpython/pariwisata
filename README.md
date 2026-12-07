@@ -120,6 +120,14 @@ DUITKU_QRIS_METHOD=SQ                              # SQ (Nusapay) / SP (ShopeePa
 DUITKU_ATM_BERSAMA_METHOD=A1
 DUITKU_EXPIRY_MINUTES=60
 APP_BASE_URL=https://canyoningbali.com             # URL publik; callback = {APP_BASE_URL}/api/payments/callback
+
+# --- Bitcoin (settlement manual, di luar Duitku) ---
+# Duitku tidak punya channel Bitcoin, jadi invoice dibuat server dan admin
+# mengonfirmasi manual setelah transfer terlihat on-chain.
+# Kosongkan BITCOIN_ADDRESS untuk menyembunyikan opsi Bitcoin dari checkout.
+BITCOIN_ADDRESS=
+BITCOIN_IDR_RATE=                                  # fallback kurs IDR/BTC bila CoinGecko gagal
+BITCOIN_EXPIRY_MINUTES=60
 ```
 
 ### Env client
@@ -234,7 +242,8 @@ Semua tabel memakai **RLS enabled** dan akses `anon`/`authenticated` dicabut. Ha
 | PATCH | `/api/bookings/:id` | ubah status booking (butuh `x-admin-token`) |
 | POST | `/api/contact` | kirim pesan contact (publik, rate limited) |
 | GET | `/api/contact` | daftar pesan (butuh `x-admin-token`) |
-| POST | `/api/payments` | buat transaksi Duitku (QRIS / ATM Bersama) untuk booking |
+| POST | `/api/payments` | buat transaksi (QRIS / ATM Bersama via Duitku, atau invoice Bitcoin manual) |
+| POST | `/api/payments/bitcoin/txid` | guest mengirim transaction ID Bitcoin (tidak menandai lunas) |
 | POST | `/api/payments/callback` | callback server-to-server Duitku (signature diverifikasi) |
 | GET | `/api/payments/status/:orderId` | status pembayaran + cek ulang ke Duitku |
 
@@ -381,6 +390,27 @@ Setup:
 5. Metode yang dipakai: QRIS (`DUITKU_QRIS_METHOD`, default `SQ`) dan ATM Bersama
    (`DUITKU_ATM_BERSAMA_METHOD`, default `A1`).
 
+### Bitcoin (settlement manual)
+
+Duitku tidak menyediakan channel Bitcoin, jadi Bitcoin diselesaikan **di luar gateway**:
+
+1. Guest memilih **Bitcoin** di checkout. `POST /api/payments` dengan
+   `{ method: "bitcoin" }` membuat invoice: alamat penerima (`BITCOIN_ADDRESS`),
+   jumlah BTC yang dikunci dari kurs IDR/BTC saat itu (CoinGecko, cache 5 menit,
+   fallback `BITCOIN_IDR_RATE`), dan masa berlaku `BITCOIN_EXPIRY_MINUTES`.
+2. Halaman `/payment-result?order=<merchantOrderId>` menampilkan alamat, jumlah BTC,
+   link BIP21 ("Open in wallet") dan formulir txid. Guest boleh mengirim txid, tetapi
+   itu **tidak** menandai payment lunas.
+3. Admin membuka **Admin → Payments**, memeriksa transfer on-chain, lalu menekan
+   **Mark paid** (atau `POST /api/admin/payments/:id/mark-paid`). Ini mengonfirmasi
+   booking, menjalankan notifikasi owner/guest, dan menulis baris Google Sheet —
+   efek samping yang sama dengan callback Duitku.
+4. **Recheck** tidak berlaku untuk Bitcoin (tidak ada status remote); endpoint itu
+   membalas 400 dan meminta memakai Mark paid.
+
+Isi `BITCOIN_ADDRESS` untuk mengaktifkan opsi ini. `GET /api/health` menampilkan
+ringkasan konfigurasi Bitcoin (tanpa alamat/secret).
+
 **Operasional & troubleshooting pembayaran:** lihat
 [`docs/PAYMENT-OPS.md`](docs/PAYMENT-OPS.md) — status tiap klaim, tabel
 `webhook_logs`, job `expired`, notifikasi ke guest, halaman **Admin → Payments**,
@@ -451,6 +481,8 @@ Buka **Project → Settings → Environment Variables**, lalu tambahkan:
 | `DUITKU_API_KEY` | API key dari portal Duitku |
 | `DUITKU_MODE` | `sandbox` untuk uji, `production` untuk pembayaran live |
 | `APP_BASE_URL` | URL publik situs, mis. `https://canyoningbali.com` |
+| `BITCOIN_ADDRESS` | (opsional) alamat BTC penerima; kosong = Bitcoin disembunyikan |
+| `BITCOIN_IDR_RATE` | (opsional) fallback kurs IDR/BTC bila CoinGecko tidak terjangkau |
 
 > Akun owner pertama dibuat lewat `npm run db:setup` secara lokal (dari `ADMIN_EMAIL` /
 > `ADMIN_PASSWORD`). Di Vercel tidak perlu `ADMIN_PASSWORD`; login-kan akun yang sudah ada.

@@ -98,10 +98,29 @@ masuk menu **Operations → Payments** (role owner/manager).
 | `GET /api/admin/payments` | Daftar payment + filter status/pencarian + total (collected/paid/pending/expired/failed) |
 | `GET /api/admin/payments/webhooks` | Log callback terbaru, filter `outcome` |
 | `GET /api/admin/payments/:id` | Detail + riwayat callback + payload tersimpan |
-| `POST /api/admin/payments/:id/recheck` | Tanya status otoritatif ke Duitku, update lokal, tulis audit |
+| `POST /api/admin/payments/:id/recheck` | Tanya status otoritatif ke Duitku, update lokal, tulis audit (ditolak untuk Bitcoin) |
+| `POST /api/admin/payments/:id/mark-paid` | Konfirmasi manual invoice Bitcoin: `paid` + booking `confirmed` + notifikasi + Sheet |
 | `POST /api/admin/payments/expire-stale` | Jalankan sweep expiry manual |
 
 `recheck` memetakan `statusCode`: `00` → `paid` (+ booking `confirmed`), `02` → `expired`.
+
+### 2.6 Bitcoin — settlement manual
+
+Duitku tidak punya channel Bitcoin, jadi Bitcoin berada di luar gateway: server
+menerbitkan invoice (alamat + nominal BTC dikunci pada kurs saat itu) dan admin
+mengonfirmasi sendiri.
+
+- Migrasi `016_bitcoin_payments.sql` menambah `bitcoin_address`, `bitcoin_amount`,
+  `bitcoin_rate`, `btc_txid` (+ index pada `btc_txid`).
+- `POST /api/payments` dengan `method: "bitcoin"` membuat invoice. Kurs dari CoinGecko
+  (cache 5 menit), fallback `BITCOIN_IDR_RATE`.
+- Guest melihat alamat, nominal, link BIP21, dan formulir txid di `/payment-result`.
+  txid hanya bukti tambahan — **tidak** menandai lunas.
+- Admin menekan **Mark paid** di **Admin → Payments** setelah verifikasi on-chain.
+- Efek samping `paid` dipusatkan di `server/lib/paymentConfirm.js`
+  (`notifyPaidBooking`), dipakai bersama callback Duitku, recheck admin, dan Mark paid.
+
+> Alur lengkap, kurs, dan troubleshooting: [`PROVIDERS.md` §5b](PROVIDERS.md#5b-bitcoin--settlement-manual).
 
 ---
 

@@ -341,6 +341,7 @@ export const ID_DICTIONARY = {
   // ---- Booking dialog ----
   'Book your adventure': 'Pesan petualanganmu',
   'Card, bank transfer or QRIS. Complete your booking in three steps.': 'Kartu, transfer bank, atau QRIS. Selesaikan pesananmu dalam tiga langkah.',
+  'QRIS, ATM Bersama or Bitcoin. Complete your booking in three steps.': 'QRIS, ATM Bersama, atau Bitcoin. Selesaikan pesananmu dalam tiga langkah.',
   'Booking steps': 'Langkah pemesanan',
   'Trip': 'Perjalanan',
   'Payment': 'Pembayaran',
@@ -424,6 +425,13 @@ export const ID_DICTIONARY = {
   'Close booking form': 'Tutup form pemesanan',
   'Payment amount': 'Jumlah pembayaran',
   'Payment method': 'Metode pembayaran',
+  'ATM Bersama': 'ATM Bersama',
+  'Bitcoin': 'Bitcoin',
+  'You will be redirected to the secure Duitku page to scan a QRIS code with any bank or e-wallet app.': 'Kamu akan diarahkan ke halaman Duitku yang aman untuk memindai kode QRIS dengan aplikasi bank atau e-wallet apa pun.',
+  'You will be redirected to the secure Duitku page to get an ATM Bersama virtual account number.': 'Kamu akan diarahkan ke halaman Duitku yang aman untuk mendapatkan nomor virtual account ATM Bersama.',
+  'You will receive a Bitcoin invoice with an address and the exact BTC amount. Send the transfer, then confirm it on the next page.': 'Kamu akan menerima invoice Bitcoin berisi alamat dan jumlah BTC yang tepat. Kirim transfernya, lalu konfirmasi di halaman berikutnya.',
+  'Payments are processed securely by Duitku. Your payment details are never stored on our servers.': 'Pembayaran diproses dengan aman oleh Duitku. Data pembayaranmu tidak pernah disimpan di server kami.',
+  'Bitcoin is settled on-chain. The rate is locked for this invoice, and the team confirms your transfer once it is visible on the network.': 'Bitcoin diselesaikan on-chain. Kurs dikunci untuk invoice ini, dan tim mengonfirmasi transfermu setelah terlihat di jaringan.',
 
   // Booking validation messages
   'Choose a canyon.': 'Pilih canyon.',

@@ -33,6 +33,14 @@ export function sheetsConfigured() {
   return Boolean(process.env.SHEET_WEBHOOK_URL);
 }
 
+/** Human-readable payment method for the Method column. */
+export function paymentMethodLabel(method) {
+  if (method === 'qris') return 'QRIS';
+  if (method === 'atm_bersama') return 'ATM Bersama';
+  if (method === 'bitcoin') return 'Bitcoin';
+  return method || '';
+}
+
 /** Host only — never leak query strings or ids into an admin-facing error. */
 function safeHost(url) {
   try {
@@ -138,7 +146,7 @@ export function buildSheetRow(payment, booking) {
     booking?.pickup_name || '',
     Number(payment.amount || 0),
     payment.payment_plan === 'deposit' ? '25% deposit' : 'full',
-    payment.payment_method === 'qris' ? 'QRIS' : 'ATM Bersama',
+    paymentMethodLabel(payment.payment_method),
     payment.status || '',
     timestamp(booking?.paid_at),
   ];
