@@ -314,8 +314,22 @@ Cara kerjanya: server mengirim `POST` dengan `values: []`. `Code.gs` memeriksa s
 | --- | --- |
 | `{ ok: false, error: 'Missing values' }` | Secret benar, koneksi hidup. **Tidak ada baris ditulis.** |
 | `{ ok: false, error: 'Bad secret' }` | `SECRET` di `Code.gs` ≠ `SHEET_WEBHOOK_SECRET` di Vercel. |
+| HTTP 405 + `host: docs.google.com` | Yang dipasang link **spreadsheet**, bukan URL Web App. Lihat di bawah. |
 | HTML (halaman login Google) | Deployment belum "Who has access: **Anyone**". |
 | Timeout / `fetch failed` | URL salah, atau Apps Script tidak merespons dalam 15 detik. |
+
+#### Kalau `detail` menampilkan `host: docs.google.com`
+
+`SHEET_WEBHOOK_URL` berisi URL spreadsheet (`docs.google.com/spreadsheets/d/...`),
+bukan URL Web App. Keduanya beda tempat:
+
+- URL spreadsheet → dari address bar saat Sheet dibuka. **Bukan** ini yang dipakai server.
+- URL Web App → **Apps Script editor → Deploy → Manage deployments →** copy yang
+  berakhiran **`/exec`**, bentuknya
+  `https://script.google.com/macros/s/AKfycb.../exec`.
+
+Perbaiki: ganti `SHEET_WEBHOOK_URL` di Vercel dengan URL `/exec`, lalu **Redeploy**
+(env tidak aktif tanpa deploy ulang), kemudian tekan **Test connection** lagi.
 
 **Dispatch queue yang menghasilkan `0 row(s) sent, 0 failed` itu normal** kalau belum ada
 payment berstatus `paid` — antrean memang kosong. Baris hanya dibuat saat payment jadi
