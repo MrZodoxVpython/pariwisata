@@ -206,7 +206,14 @@ export async function testSheetConnection() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(15000),
-      body: JSON.stringify({ secret: process.env.SHEET_WEBHOOK_SECRET, values: [] }),
+      body: JSON.stringify({
+        secret: process.env.SHEET_WEBHOOK_SECRET,
+        values: [],
+        // Asks Code.gs to open the spreadsheet and stop. Without this the check
+        // cannot see a standalone script, and the first real payment is where
+        // that failure would surface instead.
+        dryRun: true,
+      }),
     });
     const raw = await response.text();
     const contentType = response.headers.get('content-type') || '';
@@ -263,8 +270,31 @@ export async function testSheetConnection() {
         message: 'Secret mismatch: SECRET in Code.gs differs from SHEET_WEBHOOK_SECRET.',
       };
     }
+
+    // Current Code.gs answers the dry run by opening the spreadsheet and
+    // stopping, so this proves the script can actually reach a Sheet — the one
+    // failure ("Cannot read properties of null" on a standalone script) that a
+    // secret-only check can never see.
+    if (body.ok === true && body.dryRun === true) {
+      return {
+        ok: true,
+        message:
+          `Connected. Secret accepted and sheet "${body.sheet}" opened ` +
+          `(${body.rows} row(s)); nothing was written.`,
+        detail: `sheet: ${body.sheet}`,
+      };
+    }
+
+    // An older Code.gs has no dryRun branch, so the empty payload falls through
+    // to "Missing values". The secret is still proven, but the spreadsheet was
+    // never opened — say so rather than implying a full check.
     if (body.error === 'Missing values') {
-      return { ok: true, message: 'Connected. Secret accepted; no row was written.' };
+      return {
+        ok: true,
+        message:
+          'Connected. Secret accepted; no row was written. Re-paste Code.gs and deploy ' +
+          'a new version to also verify the spreadsheet opens.',
+      };
     }
     if (body.ok === true) {
       return { ok: true, message: 'Connected.' };

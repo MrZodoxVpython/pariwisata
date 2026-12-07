@@ -62,6 +62,20 @@ function doPost(e) {
       return json({ ok: false, error: 'Bad secret' });
     }
 
+    // Dry run: open the spreadsheet, then stop. This is the only check that
+    // catches a standalone script (no bound Sheet, no SPREADSHEET_ID), because
+    // the secret is validated before anything touches the spreadsheet.
+    // Deliberately does not call ensureHeader() — no row is written.
+    if (body.dryRun === true) {
+      var probe = getSheet();
+      return json({
+        ok: true,
+        dryRun: true,
+        sheet: SHEET_NAME,
+        rows: probe.getLastRow(),
+      });
+    }
+
     var values = body.values;
     if (!Array.isArray(values) || values.length === 0) {
       return json({ ok: false, error: 'Missing values' });

@@ -334,12 +334,16 @@ berarti `SHEET_WEBHOOK_URL` belum masuk ke deployment yang aktif.
 Admin → Payments → tab **Sheet sync** → tombol **Test connection**. Endpoint-nya
 `POST /api/admin/payments/sheet-exports/test`.
 
-Cara kerjanya: server mengirim `POST` dengan `values: []`. `Code.gs` memeriksa secret
-**sebelum** payload, jadi hasilnya membedakan dua masalah tanpa pernah menambah baris:
+Cara kerjanya: server mengirim `POST` dengan `values: []` **dan `dryRun: true`**. `Code.gs`
+memeriksa secret **sebelum** payload, lalu pada `dryRun` ia membuka spreadsheet dan
+berhenti — tanpa `ensureHeader()` dan tanpa `appendRow()`. Jadi satu tombol membuktikan
+tiga hal sekaligus: URL benar, secret cocok, dan spreadsheet benar-benar bisa dibuka.
 
 | Jawaban Web App | Arti |
 | --- | --- |
-| `{ ok: false, error: 'Missing values' }` | Secret benar, koneksi hidup. **Tidak ada baris ditulis.** |
+| `{ ok: true, dryRun: true, sheet: 'Bookings', rows: N }` | Semua sehat: secret cocok dan Sheet terbuka. **Tidak ada baris ditulis.** |
+| `{ ok: false, error: 'Missing values' }` | Secret benar, tapi `Code.gs` yang di-deploy **versi lama** (belum ada cabang `dryRun`). Tempel ulang lalu deploy versi baru. |
+| `{ ok: false, error: 'Error: Script ini tidak terikat pada spreadsheet…' }` | Script **standalone**. Isi `SPREADSHEET_ID` di `Code.gs`. Lihat di bawah. |
 | `{ ok: false, error: 'Bad secret' }` | `SECRET` di `Code.gs` ≠ `SHEET_WEBHOOK_SECRET` di Vercel. |
 | HTTP 405 + `host: docs.google.com` | Yang dipasang link **spreadsheet**, bukan URL Web App. Lihat di bawah. |
 | HTML "Fungsi skrip tidak ditemukan: doGet" | Versi yang di-deploy **tidak berisi kode**. Lihat di bawah. |
