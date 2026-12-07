@@ -22,7 +22,7 @@ function monthLabel(date) {
   return new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(date);
 }
 
-export default function DatePickerCalendar({ tourId, value, onChange, months = 2 }) {
+export default function DatePickerCalendar({ tourId, value, onChange, months = 1 }) {
   const today = useMemo(() => localISO(), []);
   const maxDate = useMemo(() => addDays(today, MAX_AHEAD_DAYS), [today]);
   const [cursor, setCursor] = useState(() => startOfMonth(value ? parseISO(value) : new Date()));
