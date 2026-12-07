@@ -33,6 +33,15 @@ export function sheetsConfigured() {
   return Boolean(process.env.SHEET_WEBHOOK_URL);
 }
 
+/** Host only — never leak query strings or ids into an admin-facing error. */
+function safeHost(url) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return 'invalid URL';
+  }
+}
+
 function dateOnly(value) {
   if (!value) return '';
   if (typeof value === 'string') return value.slice(0, 10);
@@ -99,8 +108,10 @@ export async function enqueueSheetExport(payment, booking) {
  *   wrong secret  → { ok: false, error: 'Bad secret' }
  *   correct secret → { ok: false, error: 'Missing values' }  (nothing appended)
  *
- * Any non-JSON answer means the deployment is not public ("Who has access:
- * Anyone"), because Google then serves an HTML sign-in page instead.
+ * Two other failures are called out by name because they look like generic
+ * HTTP errors otherwise:
+ *   HTTP 405      → the URL is a Docs/Sheets edit link, not a Web App /exec
+ *   HTML body     → deployment is not public ("Who has access: Anyone")
  */
 export async function testSheetConnection() {
   const url = process.env.SHEET_WEBHOOK_URL;
@@ -119,12 +130,38 @@ export async function testSheetConnection() {
       body: JSON.stringify({ secret: process.env.SHEET_WEBHOOK_SECRET, values: [] }),
     });
     const raw = await response.text();
+    const contentType = response.headers.get('content-type') || '';
+    const isHtml = contentType.includes('text/html') || /^\s*<(?:!doctype|html)/i.test(raw);
+    const host = safeHost(url);
 
     if (!response.ok) {
+      // A Google Docs/Sheets edit link answers 405 to POST. Only the /exec
+      // URL of a deployed Web App speaks to us.
+      if (response.status === 405 || (isHtml && response.status === 404)) {
+        return {
+          ok: false,
+          message:
+            `The URL does not accept POST (HTTP ${response.status}). That is not a Web App ` +
+            '/exec URL — copy the URL from Deploy → Manage deployments.',
+          detail: `host: ${host}`,
+        };
+      }
       return {
         ok: false,
         message: `Web App answered HTTP ${response.status}.`,
-        detail: raw.slice(0, 200),
+        detail: `${host} · ${raw.slice(0, 200)}`,
+      };
+    }
+
+    // Google serves an HTML sign-in / consent page when the deployment is not
+    // reachable anonymously, regardless of the status code.
+    if (isHtml) {
+      return {
+        ok: false,
+        message:
+          'The URL returned an HTML page, not JSON. Deploy it as a Web App with ' +
+          '"Execute as: Me" and "Who has access: Anyone", then use the /exec URL.',
+        detail: `host: ${host}`,
       };
     }
 
