@@ -386,6 +386,10 @@ Setup:
 `webhook_logs`, job `expired`, notifikasi ke guest, halaman **Admin → Payments**,
 dan cara menguji callback tanpa scan QR.
 
+**Semua provider pihak ketiga** (Supabase, Vercel, Duitku, Resend, Fonnte, Google
+Places, Tripadvisor, Apps Script/Sheets) beserta env var, alur, dan cara
+mendiagnosanya: lihat [`docs/PROVIDERS.md`](docs/PROVIDERS.md).
+
 > Jangan pernah menaruh API key di kode frontend. Key hanya dibaca server dari `server/.env`.
 
 ---

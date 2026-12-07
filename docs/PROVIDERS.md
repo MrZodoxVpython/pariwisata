@@ -1,0 +1,791 @@
+# Providers & Integrations — Canyoning Bali
+
+Semua layanan pihak ketiga yang benar-benar dipakai aplikasi ini, apa yang mereka
+kerjakan, env var yang dibutuhkan, dan bagaimana memverifikasi bahwa mereka hidup.
+
+Dokumen ini **tidak** menggantikan [`PAYMENT-OPS.md`](PAYMENT-OPS.md). Di sana
+pembahasan mendalam soal pembayaran dan Google Sheet; di sini peta besarnya.
+
+---
+
+## 0. Ringkasan
+
+| # | Provider | Dipakai untuk | Wajib? | Status di produksi |
+|---|---|---|---|---|
+| 1 | **Supabase PostgreSQL** | Seluruh data: konten, booking, payment, admin | **Wajib** | `connected` |
+| 2 | **Supabase Storage** | Upload gambar (galeri, tour, artikel) | Opsional | perlu dicek |
+| 3 | **Vercel** | Hosting frontend + Express serverless + cron | **Wajib** | aktif |
+| 4 | **Duitku** | Payment gateway: QRIS + ATM Bersama | Wajib untuk bayar online | `sandbox` |
+| 5 | **Resend** | Email transaksional | Opsional | `true` |
+| 6 | **Fonnte** | WhatsApp transaksional | Opsional | `false` |
+| 7 | **Google Places API (New)** | Rating + ulasan Google di beranda | Opsional | dari DB |
+| 8 | **Tripadvisor (Terra)** | Rating + ulasan Tripadvisor | Opsional | dari DB |
+| 9 | **Google Apps Script + Sheets** | Ekspor baris pembayaran ke spreadsheet client | Opsional | `true` |
+
+"Opsional" berarti: kalau tidak dikonfigurasi, aplikasi tetap jalan penuh dan
+fitur itu hilang diam-diam (fail soft), bukan error.
+
+### Prinsip yang berlaku untuk semua provider
+
+1. **API key tidak pernah sampai ke browser.** Hanya `/api/health` yang
+   menampilkan sidik jari (8 karakter SHA-256), bukan nilainya.
+2. **Kegagalan provider tidak boleh menggagalkan alur utama.** Pembayaran tetap
+   tercatat walau Sheet mati; halaman tetap tampil walau Google menolak key.
+3. **Setiap integrasi punya satu titik diagnosa.** Lihat §10.
+
+---
+
+## 1. Matriks environment variable
+
+Di-set di **Vercel → Project → Settings → Environment Variables**, lalu
+**Redeploy** (env tidak aktif tanpa deploy ulang). Untuk lokal: `server/.env`.
+
+### Wajib
+
+| Variable | Provider | Catatan |
+|---|---|---|
+| `DATABASE_URL` | Supabase | **Harus** host pooler IPv4 (`aws-1-...pooler.supabase.com`). Host `db.*.supabase.co` hanya IPv6 dan gagal di Vercel. Jangan tambah `?sslmode=require`. |
+| `ADMIN_JWT_SECRET` | internal | Min 16 karakter. Menandatangani sesi admin 8 jam. |
+| `APP_BASE_URL` | internal | URL publik. Dipakai menyusun `callbackUrl` & `returnUrl` Duitku. |
+| `DUITKU_MERCHANT_CODE` | Duitku | Kosong ⇒ `POST /api/payments` balas 503. |
+| `DUITKU_API_KEY` | Duitku | Harus pasangannya. Beda environment = tanda tangan ditolak. |
+
+### Opsional
+
+| Variable | Provider | Efek kalau kosong |
+|---|---|---|
+| `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` | Supabase Storage | Upload media balas 503; gambar lama tetap tampil. |
+| `SUPABASE_STORAGE_BUCKET` | Supabase Storage | Default `media`. |
+| `RESEND_API_KEY` | Resend | Email tidak dikirim; baris tetap masuk tabel `notifications`. |
+| `MAIL_FROM` | Resend | Default `Canyoning Bali <onboarding@resend.dev>`. |
+| `FONNTE_TOKEN` | Fonnte | WhatsApp tidak dikirim. |
+| `CRON_SECRET` | internal | Cron dispatch hanya bisa dipicu admin yang login. |
+| `SHEET_WEBHOOK_URL` + `SHEET_WEBHOOK_SECRET` | Apps Script | Baris tetap `queued`, tidak pernah terkirim. |
+| `GOOGLE_PLACES_API_KEY` / `GOOGLE_PLACES_PLACE_ID` | Google | Beranda pakai ulasan kurasi dari DB. |
+| `TRIPADVISOR_API_KEY` / `TRIPADVISOR_LOCATION_ID` | Tripadvisor | Blok Tripadvisor tidak dirender. |
+| `ADMIN_TOKEN` | internal (legacy) | Hanya untuk skrip/curl. Panel admin pakai JWT. |
+| `CORS_ORIGIN` | internal | Kosong ⇒ hanya origin yang sama. |
+| `PG_POOL_MAX` | Supabase | Default 10 koneksi. |
+
+### Variabel yang dibaca kode tapi jarang diisi
+
+| Variable | Fungsi |
+|---|---|
+| `POSTGRES_URL`, `SUPABASE_DB_URL`, `POSTGRES_PRISMA_URL`, `POSTGRES_URL_NON_POOLING` | Alternatif `DATABASE_URL`, dicoba berurutan. |
+| `POSTGRES_HOST` / `POSTGRES_PASSWORD` / `POSTGRES_USER` / `POSTGRES_DATABASE` / `POSTGRES_PORT` | Dirapikan jadi connection string kalau `DATABASE_URL` tidak ada. |
+| `SITE_URL`, `VERCEL_URL` | Fallback `APP_BASE_URL`. |
+| `DUITKU_MODE` | `sandbox` (default) atau `production`. |
+| `DUITKU_QRIS_METHOD` | Default `SQ`. |
+| `DUITKU_ATM_BERSAMA_METHOD` | Default `A1`. |
+| `DUITKU_EXPIRY_MINUTES` | Default 60. QRIS dipotong ke ≤60, ATM Bersama ≤1440. |
+| `VITE_API_BASE_URL` | Client. `/api` untuk deploy satu domain. |
+| `VITE_DEV_API_TARGET` | Client dev proxy. Default `http://localhost:3101`. |
+
+> **Jangan pernah** menaruh `DUITKU_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, atau
+> `SHEET_WEBHOOK_SECRET` di variabel `VITE_*`. Semua `VITE_*` ikut ter-bundle ke
+> JavaScript publik.
+
+### Urutan pemilihan koneksi database
+
+`server/lib/db.js` mencoba berurutan dan memakai yang pertama terisi:
+
+```
+DATABASE_URL → POSTGRES_URL → SUPABASE_DB_URL → POSTGRES_PRISMA_URL
+→ POSTGRES_URL_NON_POOLING → rakit dari POSTGRES_* / PG*
+```
+
+`/api/health` mengembalikan `source` berisi nama yang menang — di produksi saat
+ini `POSTGRES_URL`. Itu berguna saat menduga-duga env mana yang benar-benar
+terpakai.
+
+---
+
+## 2. Supabase PostgreSQL — database
+
+**Satu-satunya sumber kebenaran.** Semua konten publik, booking, payment, akun
+admin, dan antrean notifikasi ada di sini. Tidak ada cache konten di memori
+selain ulasan Google/Tripadvisor.
+
+### Cara konek
+
+`server/lib/db.js` membuat satu `pg.Pool` saat modul dimuat:
+
+| Setelan | Nilai | Kenapa |
+|---|---|---|
+| `max` | `PG_POOL_MAX` (default 10) | Serverless Vercel membuka banyak instance; pool besar per instance akan menghabiskan kuota koneksi Supabase. |
+| `idleTimeoutMillis` | 30 000 | Koneksi menganggur dilepas sebelum Supabase memutusnya. |
+| `connectionTimeoutMillis` | 10 000 | Gagal cepat, bukan menggantung sampai function timeout. |
+| `ssl` | `{ rejectUnauthorized: false }` | Wajib untuk pooler Supabase. Dimatikan otomatis untuk `localhost`/`127.0.0.1`. |
+
+`stripUnsupportedSslParams()` membuang parameter SSL yang tidak dikenal `pg`
+seperti `sslmode`/`ssl` di query string. Jadi menempelkan `?sslmode=require`
+tidak membantu — malah bisa membuat `pg` melempar error.
+
+### Skema dan migrasi
+
+```
+server/db/schema.sql          # skema dasar + RLS
+server/db/migrations/         # 001 … 014, semuanya idempoten
+server/db/migrate.js          # runner: npm run db:migrate
+server/db/setup.js            # schema + migrasi + seed: npm run db:setup
+```
+
+Migrasi ditulis dengan `create table if not exists` / `add column if not exists`
+sehingga aman dijalankan berulang. **Jalankan `npm run db:migrate` setiap kali
+pull** — kode baru sering bergantung pada kolom dari migrasi terbaru, dan
+kegagalan yang muncul kalau terlewat adalah `column ... does not exist` di
+tengah request, bukan saat boot.
+
+| Migrasi | Isi |
+|---|---|
+| `001_admin` | `admin_users`, `notifications`, `media`, `audit_logs`, kolom `notify_*` |
+| `002`–`005` | Google Places, site settings, sumber review, Tripadvisor |
+| `006`–`009` | Terjemahan, rentang peserta, email kontak, pembersihan demo |
+| `010` | `notify_email` diisi dari `email` |
+| `011` | `payments` + kolom pembayaran di `booking_requests` |
+| `012` | `last_checked_at` untuk throttle `transactionStatus` |
+| `013` | `webhook_logs`, `expires_at`, saklar notifikasi customer |
+| `014` | `sheet_exports` |
+
+### Akun admin pertama
+
+`npm run db:setup` membaca `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` dan
+membuat satu baris `admin_users` dengan `role = 'owner'`. Di Vercel variabel ini
+**tidak perlu** — akun sudah ada di database. Kalau password hilang, owner lain
+mereset dari **Admin → Admin users**, atau lewat `db:setup` di lokal.
+
+Password di-hash `bcrypt` cost 12. Token JWT berlaku 8 jam dan memuat
+`token_version`; menaikkan versi (mis. saat ganti password) langsung membatalkan
+semua token lama.
+
+### RLS
+
+`schema.sql` mengaktifkan Row Level Security untuk tabel-tabel yang dibaca
+langsung dari browser. Server memakai service role / koneksi `postgres` sehingga
+RLS tidak menghalangi API. Artinya: **jangan** pernah memakai anon key di server,
+dan jangan menonaktifkan RLS untuk "mempercepat" — API tidak membutuhkannya.
+
+### Kalau database mati
+
+`/api/health` membalas `503` dengan `database: "unavailable"` dan pesan error
+aslinya. Endpoint lain membalas `500`. Yang paling sering terjadi:
+
+| Gejala | Penyebab |
+|---|---|
+| `getaddrinfo ENOTFOUND db.xxx.supabase.co` | Host direct (IPv6-only) dipakai di Vercel. Ganti ke pooler. |
+| `too many clients already` | `PG_POOL_MAX` terlalu besar, atau banyak instance serverless. Turunkan ke 5. |
+| `password authentication failed` | Password di `DATABASE_URL` salah atau mengandung karakter yang tidak di-encode. |
+| `column ... does not exist` | Migrasi belum dijalankan. |
+
+---
+
+## 3. Supabase Storage — upload media
+
+Dipakai **hanya** oleh panel admin untuk gambar galeri, tour, dan artikel.
+Halaman publik tidak pernah mengunggah apa pun; mereka hanya memuat URL yang
+sudah tersimpan di tabel `media`.
+
+### Kenapa pakai signed upload
+
+File tidak melewati Express. Server hanya menandatangani izin, browser mengunggah
+langsung ke Supabase. Ini menghindari batas ukuran body Vercel (4,5 MB) dan
+menghemat waktu function.
+
+```
+POST /api/admin/media/sign   { filename, contentType }
+  → { path, token, signedUrl, publicUrl }
+
+(browser PUT ke signedUrl)
+
+POST /api/admin/media        { path, url, mime, size, width, height, alt, caption }
+  → baris baru di public.media
+```
+
+### Aturan yang ditegakkan kode
+
+- Hanya `image/*`. `contentType` lain dibalas `400`.
+- Nama file dinormalkan: `slug-dari-nama-<uuid8>.<ext>`, ekstensi diturunkan dari
+  MIME (bukan dari nama file, supaya `.php` tidak lolos).
+- Path selalu `YYYY/MM/...` agar bucket tidak menumpuk di satu folder.
+- Bucket default `media` (`SUPABASE_STORAGE_BUCKET`), **harus public-read** —
+  kalau private, `getPublicUrl()` tetap mengembalikan URL yang akan 403.
+
+### Kalau tidak dikonfigurasi
+
+`GET /api/admin/media/config` → `{ configured: false }`. Panel admin menampilkan
+peringatan dan tombol upload dinonaktifkan. Gambar yang sudah ada tetap tampil
+karena URL-nya absolut. Menghapus baris `media` juga memanggil
+`removeObject()` — kalau storage mati, objeknya tertinggal di bucket (tidak
+berbahaya, hanya perlu dibersihkan manual).
+
+---
+
+## 4. Vercel — hosting dan cron
+
+Satu project, dua peran: CDN untuk React, dan satu serverless function untuk
+seluruh Express app.
+
+### Bentuk deployment
+
+```
+client/dist/            → disajikan sebagai static (outputDirectory)
+api/index.js            → satu function, menangani semua /api/*
+server/app.js           → Express app yang di-import function itu
+```
+
+`vercel.json` memuat dua rewrite yang **wajib**:
+
+| Rewrite | Kenapa |
+|---|---|
+| `/api/:path*` → `/api/index` | Catch-all bawaan Vercel (`api/[...path].js`) hanya cocok satu segmen, jadi `/api/admin/auth/login` akan 404 tanpa rewrite ini. |
+| `/((?!api(?:/|$)).*)` → `/index.html` | Supaya React Router menangani `/packages`, `/admin`, dll. |
+
+`api/index.js` mengembalikan prefix `/api` kalau rewrite menghapusnya, dan
+membaca header `x-forwarded-uri` sebagai cadangan. Kalau Express gagal boot,
+function membalas JSON `{ error: "API failed to start", message }` — bukan
+halaman `FUNCTION_INVOCATION_FAILED` yang tidak informatif.
+
+### Cron
+
+```json
+"crons": [{ "path": "/api/admin/notifications/dispatch", "schedule": "0 3 * * *" }]
+```
+
+Sekali sehari, 03:00 UTC = **11:00 WITA**. Plan Hobby Vercel tidak mengizinkan
+cron lebih sering. Satu panggilan itu mengerjakan empat hal berurutan:
+
+1. `queueReminders()` — antre pengingat H-1 untuk booking `confirmed` besok.
+2. `expireStalePayments()` — tandai `pending` yang lewat `expires_at` jadi
+   `expired`, lalu antre email `payment_expired`.
+3. `dispatchQueued(50)` — kirim email/WhatsApp yang mengantre.
+4. `dispatchSheetExports(50)` — kirim ulang baris Sheet yang gagal.
+
+Untuk notifikasi tiap 15 menit, pakai penjadwal luar (mis. cron-job.org) yang
+memanggil URL yang sama dengan header `Authorization: Bearer <CRON_SECRET>`.
+
+### Catatan dependency
+
+`sanitize-html` dipin ke **2.17.1**. Versi 2.17.2+ bergantung pada `htmlparser2`
+v10/v12 yang ESM-only, sementara `sanitize-html` masih CommonJS — hasilnya
+`ERR_REQUIRE_ESM` dan seluruh `/api/*` mati. Jangan naikkan sebelum upstream
+memperbaiki.
+
+---
+
+## 5. Duitku — payment gateway
+
+Satu-satunya jalur pembayaran online. Kode di `server/lib/duitku.js`, route di
+`server/routes/payments.js`.
+
+### Dua channel yang ditawarkan
+
+| Method internal | Kode Duitku | Env | Batas kedaluwarsa |
+|---|---|---|---|
+| `qris` | `SQ` (ShopeePay QRIS) | `DUITKU_QRIS_METHOD` | ≤ 60 menit |
+| `atm_bersama` | `A1` | `DUITKU_ATM_BERSAMA_METHOD` | ≤ 1440 menit |
+
+Batas itu bukan pilihan bebas: Duitku menolak QRIS dengan masa berlaku lebih dari
+60 menit. `DUITKU_EXPIRY_MINUTES` dipotong otomatis sesuai channel.
+
+### Fallback channel QRIS
+
+Kalau kode yang dikonfigurasi ternyata dimatikan di dashboard Duitku,
+`resolvePaymentCode()` memilih channel QRIS lain yang aktif, dengan urutan
+preferensi `SQ → SP → NQ`. Jadi perubahan pengaturan di dashboard tidak langsung
+mematikan pembayaran. Kalau tidak ada satu pun yang aktif, request gagal dengan
+pesan yang menyebutkan channel mana saja yang tersedia.
+
+### Tanda tangan (HMAC-SHA256, hex lowercase)
+
+```
+Inquiry  : merchantCode + merchantOrderId + amount + email + paymentMethod
+Callback : merchantCode + amount + merchantOrderId + reference
+           + paymentCode + resultCode + publisherOrderId
+Status   : merchantCode + merchantOrderId
+```
+
+API key hanya dibaca server. Tidak pernah dikirim ke browser, tidak pernah
+muncul di `/api/health` (hanya `keyFingerprint`, 8 karakter SHA-256).
+
+### Alur lengkap
+
+```
+1. POST /api/bookings                    → booking_requests (status pending)
+2. POST /api/payments { bookingId, method, plan }
+     ├─ cek sudah ada payment 'paid'?  → kembalikan itu, jangan tagih dua kali
+     ├─ cek payment 'pending' < 30 mnt → pakai ulang, jangan tumpuk order
+     └─ inquiry ke Duitku → simpan payments + kembalikan paymentUrl
+3. Browser diarahkan ke paymentUrl Duitku
+4. Duitku → POST /api/payments/callback
+     ├─ verifikasi signature (HMAC)
+     ├─ catat ke webhook_logs (selalu, termasuk yang ditolak)
+     ├─ resultCode 00 → payment 'paid', booking 'confirmed', paid_at
+     ├─ antre notifikasi customer_payment_received
+     └─ antre baris sheet_exports
+5. GET /api/payments/status/:orderId     → poll halaman /payment-result
+     └─ jika callback belum tiba, tanya Duitku (throttle 2 menit)
+```
+
+Idempotensi dijaga di dua tempat: `payments.merchant_order_id` unik, dan
+`sheet_exports.payment_id` unik — callback ganda tidak menambah baris Sheet dua
+kali.
+
+### Throttle `transactionStatus`
+
+Duitku memblokir merchant sekitar **satu jam** kalau hit rate terlampaui. Karena
+itu pengecekan remote hanya dilakukan bila `last_checked_at` lebih tua dari 2
+menit, dan hanya untuk payment `pending`. Callback tetap sumber kebenaran utama.
+
+### Sandbox vs production
+
+| | Sandbox | Production |
+|---|---|---|
+| Base URL | `sandbox.duitku.com/webapi/api/merchant` | `passport.duitku.com/webapi/api/merchant` |
+| Kredensial | dari dashboard sandbox | dari dashboard produksi |
+| QRIS | **tidak bisa dibayar** dengan aplikasi asli | bisa |
+| VA | bisa disimulasikan lewat halaman demo | pembayaran nyata |
+
+**Penting:** kredensial sandbox dan produksi tidak bisa ditukar. `DUITKU_MODE`
+harus cocok dengan asal merchant code, kalau tidak semua inquiry ditolak dengan
+"signature" — dan `diagnoseCredentials()` akan melaporkan itu.
+
+### Menguji tanpa uang sungguhan
+
+QRIS sandbox memakai issuer sandbox (`ID.CO.SHOPEE.WWW`), jadi GoPay/OVO/DANA
+asli akan menolaknya. Untuk uji end-to-end, pakai **ATM Bersama**:
+
+1. `POST /api/payments` dengan `method: "atm_bersama"`.
+2. Ambil nomor VA dari **Admin → Payments → detail** (kolom *Virtual account*).
+3. Buka `https://sandbox.duitku.com/payment/demo/demosuccesstransaction.aspx`
+   **di browser** (halaman ini di belakang Cloudflare, tidak bisa via curl).
+4. Pilih tab **ATM BERSAMA VA**, masukkan nomornya, submit.
+5. Duitku mengirim callback asli → payment `paid` → baris masuk Sheet.
+
+### Kalau gagal
+
+| Gejala | Arti |
+|---|---|
+| `503 Payment gateway is not configured yet.` | `DUITKU_MERCHANT_CODE` atau `DUITKU_API_KEY` kosong di deployment aktif. |
+| `502 Duitku rejected the request signature` | Merchant code dan API key tidak sepasang, atau beda environment. `diagnoseCredentials()` menyertakan hasil probe kedua host. |
+| `Payment channel not available` | Kode channel dimatikan di dashboard. Pesan menyebutkan kode yang aktif. |
+| Payment tetap `pending` setelah dibayar | Callback tidak sampai. Cek `APP_BASE_URL`, lalu tekan **Recheck** di admin. |
+| `400 Bad Signature` di `webhook_logs` | API key di server ≠ API key yang dipakai Duitku mengirim callback. |
+
+Detail operasional lengkap: [`PAYMENT-OPS.md`](PAYMENT-OPS.md).
+
+---
+
+## 6. Resend — email transaksional
+
+Endpoint: `POST https://api.resend.com/emails`. Satu-satunya jalur email di
+aplikasi ini; tidak ada SMTP.
+
+### Konfigurasi
+
+| Variable | Wajib | Catatan |
+|---|---|---|
+| `RESEND_API_KEY` | ya | Kosong ⇒ email tidak pernah dikirim. |
+| `MAIL_FROM` | tidak | Default `Canyoning Bali <onboarding@resend.dev>`. |
+
+Domain pengirim harus **sudah diverifikasi** di dashboard Resend. Kalau belum,
+Resend menolak dengan `403` dan pesannya tersimpan di kolom `error` tabel
+`notifications`. `onboarding@resend.dev` hanya boleh mengirim ke alamat pemilik
+akun — cukup untuk uji, tidak untuk tamu sungguhan.
+
+### Template yang ada
+
+Dirender oleh `render()` di `server/lib/notifications.js`:
+
+| Template | Penerima | Kapan |
+|---|---|---|
+| `booking_created` | admin (`notify_email`) | Booking baru masuk |
+| `booking_confirmed` | guest | Admin mengonfirmasi booking |
+| `customer_payment_received` | guest | Payment jadi `paid` |
+| `contact_message` | admin | Form kontak dikirim |
+| `reminder_h1` | guest | H-1 sebelum tanggal tour, booking `confirmed` |
+| `payment_expired` | guest | `expires_at` lewat sebelum dibayar |
+
+Saklar per-guest ada di `site_settings`: `notify_customer_email` dan
+`notify_customer_whatsapp` (default `true`). Kalau dimatikan, guest tidak
+menerima email otomatis, tapi admin tetap menerima notifikasi internal.
+
+### Antrean, bukan kirim langsung
+
+Email tidak dikirim di dalam request. Alurnya:
+
+```
+queueNotification()  → insert ke public.notifications (status 'queued')
+dispatchQueued(50)   → ambil queued, kirim, set 'sent' atau naikkan attempts
+```
+
+Maksimum **3 percobaan**; setelah itu `status = 'failed'` dan `error` berisi
+pesan provider. Ini yang membuat Resend mati tidak menggagalkan booking.
+
+### Kalau gagal
+
+| Gejala | Arti |
+|---|---|
+| `Email provider error (401)` | `RESEND_API_KEY` salah atau sudah dicabut. |
+| `Email provider error (403)` | Domain `MAIL_FROM` belum diverifikasi. |
+| `Email provider error (422)` | Alamat tujuan tidak valid, atau `from` tidak sesuai format. |
+| Baris tetap `queued` | Cron belum jalan. Picu manual: **Admin → Notifications → Dispatch**, atau `POST /api/admin/notifications/dispatch`. |
+| `attempts = 3`, `failed` | Sudah menyerah. Perbaiki penyebabnya, lalu kirim ulang dari admin. |
+
+---
+
+## 7. Fonnte — WhatsApp transaksional
+
+Endpoint: `POST https://api.fonnte.com/send`, header `Authorization: <token>`,
+body `application/x-www-form-urlencoded` (`target`, `message`, `countryCode=62`).
+
+### Konfigurasi
+
+| Variable | Wajib | Catatan |
+|---|---|---|
+| `FONNTE_TOKEN` | ya | Kosong ⇒ WhatsApp tidak dikirim. Status di `/api/health`: `whatsappConfigured: false`. |
+
+Nomor pengirim adalah nomor WhatsApp yang dipindai (scan QR) ke perangkat
+Fonnte. Nomor tujuan dinormalkan ke format `62…` lewat `countryCode`.
+
+### Risiko yang harus diketahui
+
+Fonnte adalah gateway tidak resmi (bukan WhatsApp Business API). Konsekuensinya:
+
+1. **Nomor bisa diblokir WhatsApp** kalau mengirim pesan massal atau template
+   yang terdeteksi spam. Jangan pakai untuk broadcast promo.
+2. **Tidak ada SLA.** Pesan bisa tertunda atau hilang tanpa error.
+3. **Kuota berbayar.** Setiap pesan mengurangi saldo akun Fonnte.
+
+Karena itu WhatsApp diperlakukan sebagai pelengkap: email tetap jalur utama, dan
+semua pesan WhatsApp masuk antrean yang sama (`public.notifications`, channel
+`whatsapp`) sehingga kegagalannya terlihat di admin, bukan hilang diam-diam.
+
+### Kalau gagal
+
+| Gejala | Arti |
+|---|---|
+| `WhatsApp provider error (401)` | Token salah. |
+| `WhatsApp provider error (400)` | Nomor tujuan tidak valid, atau perangkat Fonnte tidak terkoneksi. |
+| Pesan `queued` selamanya | `FONNTE_TOKEN` kosong di deployment aktif — cek `/api/health`. |
+| Terkirim tapi tidak sampai | Nomor tujuan tidak punya WhatsApp, atau perangkat Fonnte offline. |
+
+---
+
+## 8. Google Places API (New) — rating & ulasan Google
+
+Dipakai beranda untuk menampilkan rating dan ulasan terbaru dari Google Maps.
+
+### Konfigurasi: dua sumber, DB menang
+
+`getConfig()` membaca `site_settings` lebih dulu, env var sebagai cadangan:
+
+```
+google_api_key   || GOOGLE_PLACES_API_KEY
+google_place_id  || GOOGLE_PLACES_PLACE_ID
+```
+
+Artinya key bisa diisi dari **Admin → Site settings** tanpa deploy ulang. Nilai
+dari DB **mengalahkan** env — kalau sudah pernah diisi lewat admin, mengubah env
+tidak berefek. Ini sumber kebingungan yang paling sering.
+
+### Mode
+
+| `google_mode` | Perilaku |
+|---|---|
+| `auto` (default) | Cari Place ID lewat Text Search memakai `google_query` (default "Canyoning Bali"), lalu simpan hasilnya ke `google_place_id`. |
+| `manual` | Pakai `google_place_id` apa adanya, tanpa pencarian. |
+| `off` | Jangan panggil Google sama sekali. |
+
+### Dua endpoint Google yang dipanggil
+
+| Endpoint | Untuk | Field mask |
+|---|---|---|
+| `POST places.googleapis.com/v1/places:searchText` | Resolusi nama → Place ID | `places.id,places.displayName,places.formattedAddress` |
+| `GET places.googleapis.com/v1/places/{id}` | Rating + maks 5 ulasan | `id,displayName,rating,userRatingCount,googleMapsUri,reviews` |
+
+Butuh **Places API (New)** aktif di Google Cloud, bukan Places API lama. Key
+harus punya izin Places API; kalau tidak, balasannya `403` dan pesannya masuk
+`google_last_error`.
+
+### Cache dan backoff
+
+| Aturan | Nilai | Alasan |
+|---|---|---|
+| TTL cache | 1 jam | Google melarang penyimpanan konten ulasan jangka panjang. |
+| Backoff setelah gagal | 10 menit | Key salah tidak boleh menghantam Google di setiap request. |
+| Timeout | 8 detik | Cepat gagal, jangan menahan render halaman. |
+
+Cache hanya di memori proses. Di Vercel, tiap instance punya cache sendiri —
+jadi TTL efektif bisa lebih pendek dari 1 jam. Itu tidak masalah dan justru
+mengikuti kebijakan Google.
+
+### Fail soft
+
+`getGoogleReviews()` mengembalikan `null` kalau mode `off`, key kosong, atau
+panggilan gagal. `loadContent()` lalu mengirim `google: null`, dan beranda
+memakai ulasan kurasi dari tabel `reviews`. **Halaman tidak pernah error karena
+Google.**
+
+Error terakhir disimpan di `site_settings.google_last_error` (dipotong 300
+karakter) dan ditampilkan di panel admin, jadi tidak perlu baca log.
+
+### Kalau gagal
+
+| Gejala | Arti |
+|---|---|
+| `Text Search 403` | Key tidak punya akses Places API (New), atau API belum diaktifkan. |
+| `Text Search 400` | `google_query` terlalu umum atau kosong. |
+| `No place found for "<query>"` | Nama bisnis tidak cocok. Isi `google_place_id` manual dan set mode `manual`. |
+| Rating tampil tapi ulasan kosong | Place ada, tapi tidak punya ulasan publik. Normal. |
+| Perubahan env tidak berefek | Key sudah tersimpan di DB dan DB menang. Ubah dari Admin → Site settings. |
+
+---
+
+## 9. Tripadvisor (Terra) — rating & ulasan Tripadvisor
+
+API lama (Content API) sudah deprecated; yang dipakai adalah **Terra Partner
+API**. Butuh dua hal yang tidak semua akun punya: partner API key dan Location
+ID yang sudah di-allowlist Tripadvisor untuk akun itu.
+
+### Konfigurasi
+
+| Sumber | Key |
+|---|---|
+| DB (`site_settings`) | `tripadvisor_api_key`, `tripadvisor_location_id`, `tripadvisor_mode` |
+| Env (cadangan) | `TRIPADVISOR_API_KEY`, `TRIPADVISOR_LOCATION_ID` |
+
+Sama seperti Google: **DB menang**. Mode: `off` (default), `on`, `manual`.
+
+### Endpoint
+
+```
+GET https://terra.tripadvisor.com/api/locations/{id}?version=1
+GET https://terra.tripadvisor.com/api/locations/{id}/reviews?version=1&language=en&size=5
+```
+
+Header `X-API-Key`. Keduanya dipanggil paralel. Timeout 8 detik, TTL cache 1 jam,
+backoff 10 menit setelah gagal.
+
+### Kenapa `mode` default `off`
+
+Location ID harus di-allowlist dulu oleh Tripadvisor. Kalau `mode` default `on`
+dan ID belum di-allowlist, setiap request beranda akan gagal dan membuang
+kuota. Karena itu integrasi ini sengaja inert sampai admin menekan
+**Test connection** di **Admin → Site settings**, yang sekaligus menyimpan key
+dan mengubah mode menjadi `on` hanya jika berhasil.
+
+### `hasReviews`
+
+Terra bisa mengembalikan rating tanpa daftar ulasan. Field `hasReviews` dibuat
+khusus supaya client tahu kapan harus *tidak* merender kartu ulasan kosong.
+Ini kasus nyata, bukan teori.
+
+### Kalau gagal
+
+| Gejala | Arti |
+|---|---|
+| `401` / `403` dari Terra | Key bukan partner key, atau Location ID belum di-allowlist. |
+| `404` di `/locations/{id}` | Location ID salah. |
+| Rating ada, `hasReviews: false` | Lokasi ada tapi belum punya ulasan berbahasa Inggris. |
+| Key tersimpan tapi tidak dipakai | `tripadvisor_mode` masih `off`. Jalankan **Test connection**. |
+
+---
+
+## 10. Google Apps Script + Sheets — ekspor baris pembayaran
+
+Setiap payment yang jadi `paid` menghasilkan satu baris di spreadsheet client.
+Baris itu **tidak** dikirim langsung dari callback — callback hanya mengantre,
+lalu cron/admin yang mengirim. Alasannya: spreadsheet yang lambat atau mati tidak
+boleh menahan callback Duitku.
+
+### Alur
+
+```
+payment 'paid'
+  → insert ke public.sheet_exports (status 'queued', unik per payment_id)
+  → dispatchSheetExports(50): POST ke SHEET_WEBHOOK_URL
+      ├─ Code.gs appendRow()
+      └─ status 'sent'  |  gagal → 'queued' (maks 3x) → 'failed'
+```
+
+Tiga pemicu pengiriman: cron harian, tombol **Dispatch queue**, tombol
+**Resend** per baris.
+
+### Kontrak dengan `Code.gs`
+
+| Field | Isi |
+|---|---|
+| `secret` | Sama dengan `SHEET_WEBHOOK_SECRET`. Diperiksa **sebelum** payload. |
+| `values` | Array baris yang akan di-append. |
+| `dryRun` | `true` ⇒ buka spreadsheet, balas status, **tanpa** tulis baris. |
+
+Respons yang diharapkan:
+
+```json
+{ "ok": true, "dryRun": true, "sheet": "Bookings", "rows": 0 }
+```
+
+`dryRun` ada karena pengecekan yang hanya memvalidasi secret **tidak pernah**
+menyentuh spreadsheet. Script standalone (dibuat dari `script.google.com/home`)
+tanpa `SPREADSHEET_ID` akan lolos pengecekan itu, lalu gagal
+`Cannot read properties of null` pada pembayaran asli pertama. `dryRun` menutup
+celah itu: satu tombol membuktikan URL benar, secret cocok, **dan** Sheet terbuka.
+
+### Setup singkat
+
+1. Deploy `docs/google-apps-script/Code.gs` sebagai Web App:
+   *Execute as: Me*, *Who has access: **Anyone***.
+2. Copy URL `/exec` (bukan URL spreadsheet) ke `SHEET_WEBHOOK_URL`.
+3. Samakan `SECRET` di `Code.gs` dengan `SHEET_WEBHOOK_SECRET`, lalu **Redeploy**.
+4. **Admin → Payments → Sheet sync → Test connection**.
+
+Target jawaban: `Connected. Secret accepted and sheet "Bookings" opened (N
+row(s)); nothing was written.`
+
+Langkah rinci, termasuk dua kegagalan umum (`host: docs.google.com` dan
+`Fungsi skrip tidak ditemukan: doGet`), ada di
+[`PAYMENT-OPS.md` §8](PAYMENT-OPS.md).
+
+### Kalau gagal
+
+| Gejala | Arti |
+|---|---|
+| `Missing values` | Secret benar, tapi `Code.gs` masih versi lama (belum ada cabang `dryRun`). Tempel ulang, deploy versi baru. |
+| `Script ini tidak terikat pada spreadsheet…` | Script standalone. Isi `SPREADSHEET_ID` di `Code.gs`. |
+| HTTP 405 + `host: docs.google.com` | `SHEET_WEBHOOK_URL` berisi URL spreadsheet, bukan URL `/exec`. |
+| HTML "Fungsi skrip tidak ditemukan: doGet" | Deployment tidak berisi kode. Deploy ulang. |
+| HTML halaman login Google | Akses deployment belum **Anyone**. |
+| `failed` setelah 3 percobaan | Lihat kolom `error` di **Sheet sync**. |
+
+---
+
+## 11. `/api/health` — satu titik diagnosa
+
+Satu request, tanpa autentikasi, tanpa membocorkan rahasia:
+
+```bash
+curl -s https://<domain>/api/health | jq
+```
+
+```json
+{
+  "status": "ok",
+  "service": "canyoning-bali-api",
+  "database": "connected",
+  "source": "POSTGRES_URL",
+  "timestamp": "2026-12-07T06:52:16.269Z",
+  "payments": {
+    "configured": true,
+    "mode": "sandbox",
+    "merchantCodeSet": true,
+    "merchantCodeFingerprint": "23b088a9",
+    "apiKeySet": true,
+    "keyFingerprint": "fb25fcb5",
+    "appBaseUrl": "https://pariwisata-sooty.vercel.app",
+    "qrisMethod": "SQ",
+    "atmBersamaMethod": "A1",
+    "expiryMinutes": 60
+  },
+  "integrations": {
+    "emailConfigured": true,
+    "whatsappConfigured": false,
+    "cronSecretSet": true,
+    "sheetConfigured": true
+  }
+}
+```
+
+### Cara membacanya
+
+| Field | Artinya kalau `false` / aneh |
+|---|---|
+| `status` ≠ `ok` | Database tidak terjangkau. Lihat `error`. |
+| `source` | Env mana yang menang. Kalau bukan yang Anda duga, env lain terisi juga. |
+| `payments.configured` | `false` ⇒ merchant code atau API key kosong. |
+| `payments.mode` | `sandbox` padahal harusnya live — salah `DUITKU_MODE`. |
+| `keyFingerprint` | Bandingkan antar deployment. Beda = key berbeda. |
+| `appBaseUrl` | Kalau `(unset)` atau domain lama, callback Duitku akan salah alamat. |
+| `whatsappConfigured` | `false` ⇒ `FONNTE_TOKEN` tidak sampai ke deployment aktif. |
+| `sheetConfigured` | `false` ⇒ `SHEET_WEBHOOK_URL` kosong. |
+
+`merchantCodeFingerprint` dan `keyFingerprint` adalah 8 karakter pertama SHA-256.
+Cukup untuk memastikan dua deployment memakai kredensial yang sama, tidak cukup
+untuk merekonstruksi nilainya.
+
+### Provider yang tidak muncul di health
+
+Google Places dan Tripadvisor **sengaja tidak** ada di `/api/health` karena
+konfigurasinya hidup di database, bukan env. Statusnya dibaca dari
+`site_settings.google_last_error` / `tripadvisor_last_error` dan ditampilkan di
+**Admin → Site settings**.
+
+---
+
+## 12. Peran dan akses
+
+Provider tidak mengubah otorisasi, tapi relevan saat mendiagnosa "kenapa saya
+tidak bisa buka halaman ini".
+
+| Role | Bisa apa |
+|---|---|
+| `owner` | Semua, termasuk **Admin users** dan **Audit log**. |
+| `manager` | Operasional + konten + payments + settings. Tidak bisa kelola admin. |
+| `staff` | Bookings, Messages, Dashboard. Tanpa payments/settings. |
+
+Endpoint admin memakai `requireAdmin` (JWT 8 jam, atau `x-admin-token` legacy) dan
+`requireRole(...)`. Payments, settings, reports, notifications = `manager`.
+Users dan audit = `owner`.
+
+Yang perlu diingat saat mendiagnosa integrasi:
+
+- **Test connection** untuk Google/Tripadvisor/Sheet butuh role `manager`.
+- **Admin users** hanya `owner` — kalau tombol reset password tidak terlihat,
+  itu sebabnya.
+- Token bisa dicabut seketika dengan menaikkan `token_version` user tersebut.
+
+---
+
+## 13. Checklist menambah provider baru
+
+Supaya tidak mengulang kesalahan yang sudah pernah terjadi di proyek ini:
+
+1. **Env, bukan hardcode.** Tambahkan ke `server/.env.example` dengan komentar
+   yang menjelaskan efeknya kalau kosong.
+2. **Fail soft.** Provider opsional tidak boleh menggagalkan request utama.
+   Bungkus dengan `try/catch`, kembalikan `null`, dan biarkan caller memakai
+   fallback.
+3. **Antrekan kalau bisa gagal.** Kalau provider bisa lambat/mati (email, Sheet,
+   WhatsApp), tulis ke tabel antrean dan kirim dari cron — jangan di dalam
+   request yang dilihat user.
+4. **Timeout eksplisit.** Semua `fetch` keluar memakai `AbortSignal.timeout(...)`.
+   8 detik untuk data tampilan, 15 detik untuk operasi yang ditunggu user.
+5. **Jangan bocorkan rahasia.** Tambahkan ke `/api/health` hanya sebagai boolean
+   atau fingerprint. Kalau key bisa diisi dari DB, kirim versi bertopeng
+   (`••••••••`) plus flag `*_set`.
+6. **Idempoten.** Kalau provider menghasilkan baris, pasang unique index supaya
+   retry tidak menggandakan data.
+7. **Satu titik diagnosa.** Setiap integrasi harus bisa diuji dari satu tombol di
+   admin, dan pesan errornya harus menyebut apa yang salah — bukan sekadar
+   "failed".
+8. **Dokumentasikan kegagalan yang sudah pernah terjadi**, bukan hanya happy
+   path. Tabel "Kalau gagal" di atas lebih berguna daripada paragraf fitur.
+
+---
+
+## 14. Peta file
+
+| Provider | Kode | Migrasi | UI admin |
+|---|---|---|---|
+| PostgreSQL | `server/lib/db.js`, `server/db/*` | semua | — |
+| Supabase Storage | `server/lib/storage.js`, `server/routes/admin/media.js` | `001` | Gallery, Tours, Articles |
+| Vercel | `vercel.json`, `api/index.js` | — | — |
+| Duitku | `server/lib/duitku.js`, `server/routes/payments.js` | `011`–`013` | Payments |
+| Resend / Fonnte | `server/lib/notifications.js` | `001`, `010`, `013` | Notifications |
+| Google Places | `server/lib/googleReviews.js` | `002`, `003` | Site settings |
+| Tripadvisor | `server/lib/tripadvisorReviews.js` | `004`, `005` | Site settings |
+| Apps Script | `server/lib/sheets.js`, `docs/google-apps-script/Code.gs` | `014` | Payments → Sheet sync |
+
+Dokumen terkait:
+
+- [`PAYMENT-OPS.md`](PAYMENT-OPS.md) — operasional pembayaran & Sheet mendalam
+- [`../README.md`](../README.md) — setup, skema, deploy
