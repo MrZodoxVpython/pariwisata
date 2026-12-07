@@ -66,6 +66,12 @@ router.put(
     if (req.body.announcement_active !== undefined) {
       data.announcement_active = asBool(req.body.announcement_active, false);
     }
+    if (req.body.notify_customer_email !== undefined) {
+      data.notify_customer_email = asBool(req.body.notify_customer_email, true);
+    }
+    if (req.body.notify_customer_whatsapp !== undefined) {
+      data.notify_customer_whatsapp = asBool(req.body.notify_customer_whatsapp, true);
+    }
     if (req.body.google_mode !== undefined) {
       const mode = asText(req.body.google_mode, 10);
       data.google_mode = ['auto', 'manual', 'off'].includes(mode) ? mode : 'auto';

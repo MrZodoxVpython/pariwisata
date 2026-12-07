@@ -14,6 +14,7 @@ const SECTIONS = [
     title: 'Operations',
     items: [
       { to: '/admin/bookings', label: 'Bookings' },
+      { to: '/admin/payments', label: 'Payments', roles: ['owner', 'manager'] },
       { to: '/admin/availability', label: 'Availability', roles: ['owner', 'manager'] },
       { to: '/admin/messages', label: 'Messages' },
     ],

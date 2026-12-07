@@ -534,6 +534,22 @@
 .admin-badge-sent { background: #e2f7ec; color: #157347; }
 .admin-badge-failed { background: #fdecea; color: #a52a1f; }
 .admin-badge-queued { background: #fff5d6; color: #8a6209; }
+.admin-badge-paid { background: #e2f7ec; color: #157347; }
+.admin-badge-expired { background: #eef0f2; color: #5b6770; }
+.admin-badge-cancelled { background: #fdecea; color: #a52a1f; }
+.admin-badge-accepted { background: #e2f7ec; color: #157347; }
+.admin-badge-duplicate { background: #e8eefc; color: #3657a5; }
+.admin-badge-rejected { background: #fdecea; color: #a52a1f; }
+
+.admin-pre {
+  background: var(--sand);
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  max-height: 320px;
+}
 
 /* Filters & forms ---------------------------------------------------------- */
 

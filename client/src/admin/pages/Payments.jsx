@@ -1,0 +1,231 @@
+import { useEffect, useState } from 'react';
+import adminApi from '../api';
+import PageHeader from '../components/PageHeader';
+import DataTable from '../components/DataTable';
+import StatusBadge from '../components/StatusBadge';
+import StatCard from '../components/StatCard';
+import Modal from '../components/Modal';
+import { formatMoney } from '../../lib/format';
+
+const STATUSES = ['', 'pending', 'paid', 'failed', 'expired', 'cancelled'];
+const OUTCOMES = ['', 'accepted', 'rejected', 'duplicate'];
+
+function LogTable({ webhooks, loading }) {
+  return (
+    <DataTable
+      loading={loading}
+      rows={webhooks}
+      empty="No callbacks recorded yet."
+      columns={[
+        { key: 'createdAt', label: 'When', render: (value) => new Date(value).toLocaleString('en-GB') },
+        { key: 'merchantOrderId', label: 'Order' },
+        { key: 'outcome', label: 'Outcome', render: (value) => <StatusBadge status={value} /> },
+        { key: 'reason', label: 'Reason', render: (value) => <span className="admin-clamp">{value || '—'}</span> },
+        { key: 'ip', label: 'IP', render: (value) => <span className="admin-clamp">{value || '—'}</span> },
+      ]}
+    />
+  );
+}
+
+export default function Payments() {
+  const [tab, setTab] = useState('payments');
+  const [rows, setRows] = useState([]);
+  const [totals, setTotals] = useState(null);
+  const [webhooks, setWebhooks] = useState([]);
+  const [status, setStatus] = useState('');
+  const [outcome, setOutcome] = useState('');
+  const [term, setTerm] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [detail, setDetail] = useState(null);
+
+  const loadPayments = () => {
+    setLoading(true);
+    const search = new URLSearchParams({ limit: '100' });
+    if (status) search.set('status', status);
+    if (term) search.set('q', term);
+    adminApi
+      .get(`/payments?${search.toString()}`)
+      .then((payload) => {
+        setRows(payload.payments || []);
+        setTotals(payload.totals || null);
+      })
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
+  };
+
+  const loadWebhooks = () => {
+    setLoading(true);
+    const search = new URLSearchParams({ limit: '100' });
+    if (outcome) search.set('outcome', outcome);
+    if (term) search.set('q', term);
+    adminApi
+      .get(`/payments/webhooks?${search.toString()}`)
+      .then((payload) => setWebhooks(payload.webhooks || []))
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    if (tab === 'payments') loadPayments();
+    else loadWebhooks();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, status, outcome]);
+
+  const recheck = async (row) => {
+    setError('');
+    setNotice('');
+    try {
+      const payload = await adminApi.post(`/payments/${row.id}/recheck`);
+      setNotice(
+        payload.changed
+          ? `Status updated to ${payload.payment.status}.`
+          : `No change. Duitku reports: ${payload.remote?.statusMessage || 'unchanged'}.`
+      );
+      loadPayments();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const expireStale = async () => {
+    setError('');
+    setNotice('');
+    try {
+      const payload = await adminApi.post('/payments/expire-stale');
+      setNotice(`${payload.expired} pending payment(s) marked expired.`);
+      loadPayments();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const openDetail = async (row) => {
+    try {
+      const payload = await adminApi.get(`/payments/${row.id}`);
+      setDetail(payload);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  return (
+    <>
+      <PageHeader
+        title="Payments"
+        subtitle="Duitku transactions and the raw callback log. Recheck asks Duitku for the authoritative status when a callback never arrived."
+        actions={
+          <>
+            <button type="button" className="admin-btn ghost" onClick={() => (tab === 'payments' ? loadPayments() : loadWebhooks())}>
+              Refresh
+            </button>
+            <button type="button" className="admin-btn ghost" onClick={expireStale}>Expire stale</button>
+          </>
+        }
+      />
+
+      {error ? <p className="admin-error">{error}</p> : null}
+      {notice ? <p className="admin-success">{notice}</p> : null}
+
+      <div className="admin-filters">
+        <button type="button" className={`admin-btn sm ${tab === 'payments' ? 'primary' : 'ghost'}`} onClick={() => setTab('payments')}>
+          Payments
+        </button>
+        <button type="button" className={`admin-btn sm ${tab === 'webhooks' ? 'primary' : 'ghost'}`} onClick={() => setTab('webhooks')}>
+          Callback log
+        </button>
+        <input
+          placeholder="Search order, name or tour"
+          value={term}
+          onChange={(event) => setTerm(event.target.value)}
+          onKeyDown={(event) => (event.key === 'Enter' ? (tab === 'payments' ? loadPayments() : loadWebhooks()) : null)}
+        />
+        {tab === 'payments' ? (
+          <select value={status} onChange={(event) => setStatus(event.target.value)}>
+            {STATUSES.map((value) => (
+              <option key={value} value={value}>{value ? value : 'All statuses'}</option>
+            ))}
+          </select>
+        ) : (
+          <select value={outcome} onChange={(event) => setOutcome(event.target.value)}>
+            {OUTCOMES.map((value) => (
+              <option key={value} value={value}>{value ? value : 'All outcomes'}</option>
+            ))}
+          </select>
+        )}
+      </div>
+
+      {tab === 'payments' && totals ? (
+        <div className="admin-stats">
+          <StatCard label="Collected" value={formatMoney(totals.paidTotal)} />
+          <StatCard label="Paid" value={totals.paidCount} />
+          <StatCard label="Pending" value={totals.pendingCount} />
+          <StatCard label="Expired" value={totals.expiredCount} />
+          <StatCard label="Failed" value={totals.failedCount} />
+        </div>
+      ) : null}
+
+      <div className="admin-panel flush">
+        {tab === 'payments' ? (
+          <DataTable
+            loading={loading}
+            rows={rows}
+            empty="No payments yet."
+            onRowClick={openDetail}
+            columns={[
+              { key: 'createdAt', label: 'Created', render: (value) => new Date(value).toLocaleString('en-GB') },
+              { key: 'merchantOrderId', label: 'Order' },
+              { key: 'bookingName', label: 'Guest' },
+              { key: 'bookingTour', label: 'Tour' },
+              { key: 'amount', label: 'Amount', render: (value) => formatMoney(value) },
+              { key: 'paymentMethod', label: 'Method' },
+              { key: 'status', label: 'Status', render: (value) => <StatusBadge status={value} /> },
+              {
+                key: 'id',
+                label: 'Actions',
+                render: (_, row) => (
+                  <button
+                    type="button"
+                    className="admin-btn ghost sm"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      recheck(row);
+                    }}
+                  >
+                    Recheck
+                  </button>
+                ),
+              },
+            ]}
+          />
+        ) : (
+          <LogTable webhooks={webhooks} loading={loading} />
+        )}
+      </div>
+
+      <Modal
+        open={Boolean(detail)}
+        onClose={() => setDetail(null)}
+        title="Payment detail"
+        wide
+        footer={<button type="button" className="admin-btn ghost" onClick={() => setDetail(null)}>Close</button>}
+      >
+        {detail ? (
+          <div className="admin-form">
+            <p><strong>Order:</strong> {detail.payment.merchantOrderId}</p>
+            <p><strong>Reference:</strong> {detail.payment.reference || '—'}</p>
+            <p><strong>Amount:</strong> {formatMoney(detail.payment.amount)}</p>
+            <p><strong>Status:</strong> <StatusBadge status={detail.payment.status} /></p>
+            <p><strong>Guest:</strong> {detail.payment.bookingName || '—'} · {detail.payment.bookingTour || '—'}</p>
+            <p><strong>Booking status:</strong> {detail.payment.bookingStatus || '—'}</p>
+            <h3>Callback history</h3>
+            <LogTable webhooks={detail.webhooks || []} loading={false} />
+            <h3>Stored callback payload</h3>
+            <pre className="admin-pre">{detail.callbackPayload ? JSON.stringify(detail.callbackPayload, null, 2) : 'No payload stored.'}</pre>
+          </div>
+        ) : null}
+      </Modal>
+    </>
+  );
+}

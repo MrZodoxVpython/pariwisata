@@ -46,6 +46,7 @@ function serializePayment(row) {
     vaNumber: row.va_number,
     qrString: row.qr_string,
     createdAt: row.created_at,
+    expiresAt: row.expires_at,
   };
 }
 
@@ -55,6 +56,22 @@ async function loadPaymentByOrder(merchantOrderId) {
     [merchantOrderId]
   );
   return rows[0] || null;
+}
+
+/**
+ * Records every Duitku callback, including rejected ones. Fire-and-forget:
+ * a logging failure must never change the HTTP response Duitku receives.
+ */
+async function logWebhook(req, { outcome, reason = null, merchantOrderId = null, payload = {} }) {
+  try {
+    await query(
+      `insert into public.webhook_logs (provider, merchant_order_id, outcome, reason, payload, ip)
+       values ('duitku', $1, $2, $3, $4::jsonb, $5)`,
+      [merchantOrderId, outcome, reason, JSON.stringify(payload), req.ip || null]
+    );
+  } catch (error) {
+    console.error('Could not write webhook log:', error.message);
+  }
 }
 
 /**
@@ -174,8 +191,8 @@ router.post(
     const inserted = await query(
       `insert into public.payments
         (booking_id, merchant_order_id, reference, payment_method, payment_plan, amount,
-         status, payment_url, va_number, qr_string)
-       values ($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9)
+         status, payment_url, va_number, qr_string, expires_at)
+       values ($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9, now() + ($10 || ' minutes')::interval)
        returning *`,
       [
         booking.id,
@@ -187,6 +204,7 @@ router.post(
         transaction.paymentUrl,
         transaction.vaNumber,
         transaction.qrString,
+        String(duitkuConfig().expiryMinutes || 60),
       ]
     );
 
@@ -216,12 +234,24 @@ router.post(
 
     if (!verifyCallback(payload)) {
       console.error('Duitku callback rejected: bad signature');
+      await logWebhook(req, {
+        outcome: 'rejected',
+        reason: 'bad signature',
+        merchantOrderId: payload.merchantOrderId || null,
+        payload,
+      });
       return res.status(400).send('Bad Signature');
     }
 
     const payment = await loadPaymentByOrder(payload.merchantOrderId);
     if (!payment) {
       console.error('Duitku callback for unknown order:', payload.merchantOrderId);
+      await logWebhook(req, {
+        outcome: 'rejected',
+        reason: 'unknown order',
+        merchantOrderId: payload.merchantOrderId || null,
+        payload,
+      });
       return res.status(404).send('Unknown Order');
     }
 
@@ -236,8 +266,19 @@ router.post(
       console.error(
         `Duitku callback amount mismatch for ${payment.merchant_order_id}: got ${payload.amount}, expected ${payment.amount}`
       );
+      await logWebhook(req, {
+        outcome: 'rejected',
+        reason: `amount mismatch (got ${payload.amount}, expected ${payment.amount})`,
+        merchantOrderId: payment.merchant_order_id,
+        payload,
+      });
       return res.status(400).send('Amount Mismatch');
     }
+
+    // A valid callback for a payment that is already final changes nothing.
+    // Record it as a duplicate so repeated Duitku retries are visible in the
+    // admin log without being mistaken for a second payment.
+    const isDuplicate = payment.status === 'paid' && paid;
 
     const status = paid ? 'paid' : 'failed';
 
@@ -266,26 +307,65 @@ router.post(
       }
     });
 
+    await logWebhook(req, {
+      outcome: isDuplicate ? 'duplicate' : 'accepted',
+      reason: isDuplicate ? 'payment was already paid' : null,
+      merchantOrderId: payment.merchant_order_id,
+      payload,
+    });
+
     if (paid && payment.status !== 'paid') {
       const { rows } = await query('select * from public.booking_requests where id = $1', [payment.booking_id]);
       const booking = rows[0];
       if (booking) {
-        const settings = await query('select notify_email, notify_whatsapp from public.site_settings where id = 1');
+        const settings = await query(
+          `select notify_email, notify_whatsapp,
+                  notify_customer_email, notify_customer_whatsapp
+             from public.site_settings where id = 1`
+        );
+        const config = settings.rows[0] || {};
         const serialized = serializeBooking(booking);
-        if (settings.rows[0]?.notify_email) {
+        const paymentInfo = {
+          amount: Number(payment.amount),
+          merchantOrderId: payment.merchant_order_id,
+          plan: payment.payment_plan,
+          method: payment.payment_method,
+        };
+
+        // Internal copy: tells the owner money arrived.
+        if (config.notify_email) {
           await queueNotification({
             channel: 'email',
-            recipient: settings.rows[0].notify_email,
+            recipient: config.notify_email,
             template: 'booking_confirmed',
             payload: { booking: serialized },
           });
         }
-        if (settings.rows[0]?.notify_whatsapp) {
+        if (config.notify_whatsapp) {
           await queueNotification({
             channel: 'whatsapp',
-            recipient: settings.rows[0].notify_whatsapp,
+            recipient: config.notify_whatsapp,
             template: 'booking_confirmed',
             payload: { booking: serialized },
+          });
+        }
+
+        // Guest copy: the confirmation the customer actually expects. Both
+        // switches are on by default and can be turned off in site settings.
+        if (config.notify_customer_email !== false && booking.email) {
+          await queueNotification({
+            channel: 'email',
+            recipient: booking.email,
+            template: 'customer_payment_received',
+            payload: { booking: serialized, payment: paymentInfo },
+          });
+        }
+        if (config.notify_customer_whatsapp !== false && booking.whatsapp) {
+          await queueNotification({
+            channel: 'whatsapp',
+            recipient: booking.whatsapp,
+            template: 'customer_payment_received',
+            payload: { booking: serialized, payment: paymentInfo },
           });
         }
       }

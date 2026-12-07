@@ -354,6 +354,19 @@ export default function Settings() {
           </div>
         </section>
 
+        <section className="admin-panel">
+          <h2>Customer confirmations</h2>
+          <p className="admin-muted">When a payment is received, the guest also gets a confirmation on the contact details they used to book. Turn these off if you prefer to confirm manually.</p>
+          <label className="admin-check">
+            <input type="checkbox" checked={form.notify_customer_email !== false} onChange={(event) => set('notify_customer_email', event.target.checked)} />
+            Email the guest when their payment is received
+          </label>
+          <label className="admin-check">
+            <input type="checkbox" checked={form.notify_customer_whatsapp !== false} onChange={(event) => set('notify_customer_whatsapp', event.target.checked)} />
+            WhatsApp the guest when their payment is received
+          </label>
+        </section>
+
         <div className="admin-sticky-actions">
           <button type="submit" className="admin-btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button>
         </div>

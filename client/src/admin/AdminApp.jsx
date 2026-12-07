@@ -22,6 +22,7 @@ import Settings from './pages/Settings';
 import Users from './pages/Users';
 import AuditLog from './pages/AuditLog';
 import Reports from './pages/Reports';
+import Payments from './pages/Payments';
 import Notifications from './pages/Notifications';
 
 function Protected() {
@@ -171,6 +172,14 @@ export default function AdminApp() {
             element={
               <RoleRoute roles={['owner', 'manager']}>
                 <Reports />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="payments"
+            element={
+              <RoleRoute roles={['owner', 'manager']}>
+                <Payments />
               </RoleRoute>
             }
           />

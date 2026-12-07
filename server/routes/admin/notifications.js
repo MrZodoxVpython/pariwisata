@@ -2,14 +2,15 @@ import { Router } from 'express';
 import { query } from '../../lib/db.js';
 import { asyncHandler, cleanString } from '../../lib/http.js';
 import { requireAdmin } from '../../middleware/admin.js';
-import { dispatchQueued, queueReminders } from '../../lib/notifications.js';
+import { dispatchQueued, queueReminders, expireStalePayments } from '../../lib/notifications.js';
 
 const router = Router();
 
 async function runDispatch() {
   const reminders = await queueReminders();
+  const expired = await expireStalePayments();
   const result = await dispatchQueued(50);
-  return { reminders, ...result };
+  return { reminders, ...expired, ...result };
 }
 
 /**

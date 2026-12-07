@@ -24,6 +24,7 @@ function money(value) {
 function render(template, payload = {}) {
   const booking = payload.booking || {};
   const contact = payload.contact || {};
+  const payment = payload.payment || {};
 
   switch (template) {
     case 'booking_created':
@@ -60,6 +61,28 @@ function render(template, payload = {}) {
           `We will contact you on WhatsApp with pickup details.`,
         ].join('\n'),
       };
+    case 'customer_payment_received':
+      return {
+        subject: `Payment received — ${booking.tourName || 'your canyoning trip'}`,
+        text: [
+          `Hi ${booking.name || 'there'},`,
+          ``,
+          `We have received your payment. Your booking is confirmed.`,
+          ``,
+          `Tour: ${booking.tourName || '-'}`,
+          `Date: ${booking.date || '-'}`,
+          `Guests: ${booking.people || '-'}`,
+          `Amount paid: ${money(payment.amount ?? booking.total)}`,
+          payment.plan ? `Plan: ${payment.plan === 'deposit' ? '25% deposit' : 'full payment'}` : null,
+          payment.merchantOrderId ? `Reference: ${payment.merchantOrderId}` : null,
+          ``,
+          `We will contact you on WhatsApp with the start time and pickup details.`,
+          ``,
+          `Thank you for booking with Canyoning Bali.`,
+        ]
+          .filter((line) => line !== null)
+          .join('\n'),
+      };
     case 'contact_message':
       return {
         subject: `New contact message from ${contact.name || 'website visitor'}`,
@@ -84,6 +107,18 @@ function render(template, payload = {}) {
           `Pickup: ${booking.pickupName || 'we will confirm on WhatsApp'}`,
           ``,
           `Bring a swimsuit, towel and dry clothes. See you soon!`,
+        ].join('\n'),
+      };
+    case 'payment_expired':
+      return {
+        subject: `Payment window closed — ${booking.tourName || 'your booking'}`,
+        text: [
+          `Hi ${booking.name || 'there'},`,
+          ``,
+          `The payment window for your ${booking.tourName || 'canyoning'} booking has closed before we received the payment.`,
+          `No charge was taken.`,
+          ``,
+          `If you still want to go ahead, start a new payment from the booking form or reply to this message and we will help.`,
         ].join('\n'),
       };
     default:
@@ -228,4 +263,56 @@ export async function dispatchQueued(limit = 20) {
   }
 
   return { processed: rows.length, sent, failed };
+}
+
+/**
+ * Marks pending payments whose Duitku window has closed as expired, then
+ * queues a "payment expired" email to the guest when we have one. Before this
+ * job existed a pending payment stayed pending forever and the payment-result
+ * page showed "pending" days after the transaction was dead.
+ *
+ * Idempotent: only rows still `pending` and past `expires_at` are touched, so
+ * running it repeatedly (e.g. the Vercel cron) is safe.
+ */
+export async function expireStalePayments() {
+  const { rows } = await query(
+    `with stale as (
+       update public.payments
+          set status = 'expired', updated_at = now()
+        where status = 'pending'
+          and expires_at is not null
+          and expires_at < now()
+        returning id, booking_id
+     )
+     select s.id, s.booking_id,
+            b.tour_name, b.name, b.email, b.date, b.people, b.total
+       from stale s
+       join public.booking_requests b on b.id = s.booking_id`
+  );
+
+  if (!rows.length) return { expired: 0 };
+
+  const settings = await query('select notify_customer_email from public.site_settings where id = 1');
+  const notifyCustomer = settings.rows[0]?.notify_customer_email !== false;
+
+  for (const row of rows) {
+    if (!notifyCustomer || !row.email) continue;
+    await queueNotification({
+      channel: 'email',
+      recipient: row.email,
+      template: 'payment_expired',
+      payload: {
+        booking: {
+          id: row.booking_id,
+          name: row.name,
+          tourName: row.tour_name,
+          date: row.date ? String(row.date).slice(0, 10) : null,
+          people: row.people,
+          total: Number(row.total),
+        },
+      },
+    });
+  }
+
+  return { expired: rows.length };
 }

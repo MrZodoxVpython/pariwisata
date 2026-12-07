@@ -376,6 +376,11 @@ Setup:
 5. Metode yang dipakai: QRIS (`DUITKU_QRIS_METHOD`, default `SQ`) dan ATM Bersama
    (`DUITKU_ATM_BERSAMA_METHOD`, default `A1`).
 
+**Operasional & troubleshooting pembayaran:** lihat
+[`docs/PAYMENT-OPS.md`](docs/PAYMENT-OPS.md) — status tiap klaim, tabel
+`webhook_logs`, job `expired`, notifikasi ke guest, halaman **Admin → Payments**,
+dan cara menguji callback tanpa scan QR.
+
 > Jangan pernah menaruh API key di kode frontend. Key hanya dibaca server dari `server/.env`.
 
 ---

@@ -11,6 +11,11 @@ const LABELS = {
   failed: 'Failed',
   queued: 'Queued',
   skipped: 'Skipped',
+  paid: 'Paid',
+  expired: 'Expired',
+  accepted: 'Accepted',
+  duplicate: 'Duplicate',
+  rejected: 'Rejected',
 };
 
 export default function StatusBadge({ status }) {

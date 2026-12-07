@@ -19,6 +19,7 @@ import settingsRoutes from './settings.js';
 import userRoutes from './users.js';
 import auditRoutes from './auditLogs.js';
 import reportRoutes from './reports.js';
+import paymentAdminRoutes from './payments.js';
 import notificationRoutes, { dispatchHandler } from './notifications.js';
 
 const router = Router();
@@ -52,6 +53,7 @@ router.use('/policies', manager, policyRoutes);
 router.use('/quiz', manager, quizRoutes);
 router.use('/settings', manager, settingsRoutes);
 router.use('/reports', manager, reportRoutes);
+router.use('/payments', manager, paymentAdminRoutes);
 router.use('/notifications', manager, notificationRoutes);
 
 router.use('/users', owner, userRoutes);
