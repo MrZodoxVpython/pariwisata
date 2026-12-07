@@ -107,6 +107,18 @@ function convertedPrice(price, currency) {
   return currency === 'IDR' ? 'Billed in IDR' : `≈ ${formatMoney(price, 'IDR')}`;
 }
 
+/**
+ * Builds the small line under a reviewer's name. The source page does not always
+ * publish a country or a date, and a row is allowed to say so rather than make
+ * something up, so empty parts and the "—" placeholder are dropped instead of
+ * rendering a dangling separator.
+ */
+function reviewMeta(review) {
+  return [review.country, review.date]
+    .filter((part) => part && part !== '—')
+    .join(' · ');
+}
+
 function Stars({ rating, label }) {
   return (
     <span className="stars" aria-label={label || `${rating} out of 5 stars`}>
@@ -593,7 +605,7 @@ export default function Home() {
                         <blockquote>“{review.quote}”</blockquote>
                         <div className="reviewer">
                           <span className="reviewer-avatar" style={{ background: review.color }} aria-hidden="true">{review.initials}</span>
-                          <div><b>{review.name}</b><small>{review.country} · {review.date}</small></div>
+                          <div><b>{review.name}</b><small>{reviewMeta(review)}</small></div>
                           <span className="review-tour">{String(review.tour).replace(' Canyon', '')}</span>
                         </div>
                       </article>
