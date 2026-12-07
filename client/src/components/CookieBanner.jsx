@@ -29,12 +29,12 @@ export default function CookieBanner() {
   return (
     <div className={`cookie-banner${show ? ' show' : ''}`} role="region" aria-label="Cookie consent">
       <span>
-        We use privacy-friendly analytics to improve this site. You can accept or continue with essential cookies only.{' '}
+        This site stores only your language, currency and theme in this browser. No tracking or
+        advertising cookies are used.{' '}
         <a href="#" onClick={(event) => { event.preventDefault(); openPolicy('privacy'); }}>Privacy policy</a>.
       </span>
       <div className="cookie-actions">
-        <button className="btn btn-ghost" type="button" onClick={() => choose('essential')}>Essential only</button>
-        <button className="btn btn-primary" type="button" onClick={() => choose('accepted')}>Accept analytics</button>
+        <button className="btn btn-primary" type="button" onClick={() => choose('essential')}>Got it</button>
       </div>
     </div>
   );

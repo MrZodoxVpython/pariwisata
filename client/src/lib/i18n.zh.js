@@ -53,10 +53,9 @@ export const ZH_DICTIONARY = {
   'Prices in IDR · Converted amounts are approximate': '价格以印尼盾计 · 换算金额仅供参考',
 
   // ---- Cookie banner ----
-  'We use privacy-friendly analytics to improve this site. You can accept or continue with essential cookies only.': '我们使用注重隐私的分析工具来改进本网站。您可以选择接受，或仅使用必要的 Cookie 继续。',
+  'This site stores only your language, currency and theme in this browser. No tracking or advertising cookies are used.': '本网站仅在您的浏览器中保存语言、货币和主题。我们不使用任何跟踪或广告 Cookie。',
   'Privacy policy.': '隐私政策。',
-  'Essential only': '仅必要',
-  'Accept analytics': '接受分析',
+  'Got it': '明白了',
 
   // ---- Lightbox ----
   'Close photo': '关闭照片',

@@ -64,10 +64,9 @@ export const ID_DICTIONARY = {
   'Prices in IDR · Converted amounts are approximate': 'Harga dalam IDR · Nominal konversi hanya perkiraan',
 
   // ---- Cookie banner ----
-  'We use privacy-friendly analytics to improve this site. You can accept or continue with essential cookies only.': 'Kami memakai analitik yang ramah privasi untuk meningkatkan situs ini. Kamu bisa menerima atau lanjut dengan cookie esensial saja.',
+  'This site stores only your language, currency and theme in this browser. No tracking or advertising cookies are used.': 'Situs ini hanya menyimpan bahasa, mata uang, dan tema kamu di browser ini. Tidak ada cookie pelacak atau iklan yang dipakai.',
   'Privacy policy.': 'Kebijakan privasi.',
-  'Essential only': 'Hanya esensial',
-  'Accept analytics': 'Terima analitik',
+  'Got it': 'Mengerti',
 
   // ---- Lightbox ----
   'Close photo': 'Tutup foto',

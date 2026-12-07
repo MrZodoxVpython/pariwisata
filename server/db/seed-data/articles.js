@@ -52,8 +52,8 @@ export const POLICIES = {
       <p>We use your details to respond to your enquiry, confirm availability, arrange pickup, prepare safety information and manage your booking. We do not sell your personal data.</p>
       <h3>How we store it</h3>
       <p>Your booking request is sent through WhatsApp or email. We keep the information only as long as needed for your trip, safety records and legal obligations.</p>
-      <h3>Analytics</h3>
-      <p>If analytics is enabled, we use privacy-friendly measurement to understand how visitors use the site. You can accept or decline analytics in the cookie banner. Essential site functionality does not require analytics cookies.</p>
+      <h3>Cookies and local storage</h3>
+      <p>This site does not use analytics, tracking or advertising cookies. Your browser only stores your preferred language, currency and theme so the site looks the way you left it. You can clear that data at any time from your browser settings.</p>
       <h3>Your rights</h3>
       <p>You can ask us to access, correct or delete your personal data by emailing <strong>info@canyoningbali.id</strong>. We will respond within a reasonable timeframe.</p>`
   },

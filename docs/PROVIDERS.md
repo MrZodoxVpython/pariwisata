@@ -22,6 +22,10 @@ pembahasan mendalam soal pembayaran dan Google Sheet; di sini peta besarnya.
 | 8 | **Tripadvisor (Terra)** | Rating + ulasan Tripadvisor | Opsional | dari DB |
 | 9 | **Google Apps Script + Sheets** | Ekspor baris pembayaran ke spreadsheet client | Opsional | `true` |
 
+Selain itu ada provider **sisi-browser** yang tidak punya API key dan tidak
+muncul di `/api/health`: Google Fonts, Pexels, CDN Tripadvisor, YouTube
+(nocookie), Imgbb, dan tautan `wa.me`. Semuanya dijelaskan di §10.
+
 "Opsional" berarti: kalau tidak dikonfigurasi, aplikasi tetap jalan penuh dan
 fitur itu hilang diam-diam (fail soft), bukan error.
 
@@ -31,7 +35,7 @@ fitur itu hilang diam-diam (fail soft), bukan error.
    menampilkan sidik jari (8 karakter SHA-256), bukan nilainya.
 2. **Kegagalan provider tidak boleh menggagalkan alur utama.** Pembayaran tetap
    tercatat walau Sheet mati; halaman tetap tampil walau Google menolak key.
-3. **Setiap integrasi punya satu titik diagnosa.** Lihat §10.
+3. **Setiap integrasi punya satu titik diagnosa.** Lihat §12.
 
 ---
 
@@ -609,7 +613,72 @@ Ini kasus nyata, bukan teori.
 
 ---
 
-## 10. Google Apps Script + Sheets — ekspor baris pembayaran
+## 10. Provider sisi-browser — tanpa API key, tetap pihak ketiga
+
+Bagian ini tidak muncul di `/api/health` karena **tidak ada yang bisa
+dikonfigurasi**: browser memanggilnya langsung. Tetap penting dicatat, karena
+setiap request membawa IP dan User-Agent pengunjung ke domain pihak ketiga.
+
+| Provider | Dipakai untuk | Dimuat kapan | Kode |
+|---|---|---|---|
+| **Google Fonts** (`fonts.googleapis.com`, `fonts.gstatic.com`) | Font Manrope | Setiap halaman (`preconnect` + stylesheet) | `client/index.html:16-18` |
+| **Pexels** (`images.pexels.com`) | Foto hero, foto sekunder, background CTA, OG/Twitter image | Setiap halaman | `client/index.html:15,25,31,32`, `client/src/pages/Home.jsx:401`, `client/src/pages/About.jsx:37`, `client/src/styles/site.css:588`, `client/src/lib/format.js` |
+| **Tripadvisor CDN** (`dynamic-media-cdn.tripadvisor.com`) | 4 foto hero beranda | Beranda | `client/src/pages/Home.jsx:18-30` |
+| **YouTube** (`youtube-nocookie.com`) | Video tur di dialog detail | **Hanya saat dialog tur dibuka** | `client/src/components/TourDialog.jsx:56` |
+| **Imgbb** (`i.ibb.co.com`) | Favicon | Setiap halaman | `client/index.html:8` |
+| **WhatsApp** (`wa.me`) | Tombol "Ask on WhatsApp" | Hanya saat diklik | 16 tempat di `client/src` |
+
+Dua catatan yang sering salah dipahami:
+
+- **YouTube tidak dimuat saat halaman dibuka.** `Dialog` hanya merender
+  `children` ketika `open` bernilai true, jadi `iframe` baru dibuat setelah
+  pengunjung menekan detail tur. Domainnya juga `youtube-nocookie.com`, bukan
+  `youtube.com`.
+- **`wa.me` bukan Fonnte.** Fonnte adalah pengiriman notifikasi dari server
+  (butuh `FONNTE_TOKEN`). `wa.me` hanyalah tautan biasa: tidak ada API, tidak ada
+  token, dan tidak ada data yang dikirim sampai pengunjung menekannya.
+
+### Google ada di empat tempat — jangan tertukar
+
+Saat mendiagnosa "Google-nya kok tidak jalan", pastikan yang dimaksud yang mana:
+
+| Yang dipakai | Berjalan di | Butuh key? | Cara mematikan |
+|---|---|---|---|
+| **Google Fonts** | Browser | Tidak | Hapus `<link>` di `client/index.html` |
+| **Places API (New)** | Server | Ya, tersimpan di DB | `google_mode = off` |
+| **YouTube (nocookie)** | Browser | Tidak | Kosongkan `TOUR_VIDEO_ID` |
+| **Tautan Google Maps** | Browser | Tidak | Otomatis dari `mapsUri`; hilang sendiri kalau Google mati |
+
+Hanya nomor 2 yang punya kuota, biaya, dan pesan error di
+`site_settings.google_last_error`. Tiga sisanya tidak pernah "gagal" dalam arti
+API — paling jauh asetnya tidak termuat.
+
+### Implikasi privasi
+
+Banner cookie sekarang berbunyi jujur: yang disimpan di browser hanyalah bahasa,
+mata uang, dan tema. Itu benar untuk `localStorage`, tapi **bukan** berarti tidak
+ada request ke pihak ketiga. Google Fonts, Pexels, CDN Tripadvisor, dan Imgbb
+tetap dihubungi pada setiap kunjungan.
+
+Request tersebut adalah permintaan aset biasa (CSS dan gambar) yang tidak
+memasang cookie di domain situs ini, jadi tidak melanggar klaim banner. Tapi IP
+pengunjung tetap terlihat oleh CDN tersebut. Kalau nanti dibutuhkan pernyataan
+GDPR yang ketat, dua pilihan: host sendiri font dan gambar, atau sebutkan CDN-nya
+di kebijakan privasi.
+
+### Kalau gagal
+
+| Gejala | Arti |
+|---|---|
+| Huruf berubah jadi font sistem | `fonts.googleapis.com` diblokir (umum di jaringan kantor/sekolah). Tidak fatal. |
+| Foto hero kosong | Pexels atau CDN Tripadvisor diblokir, atau ID fotonya dihapus. |
+| Video hitam di dialog tur | YouTube diblokir, video di-private, atau embed dimatikan pemiliknya. |
+| Favicon default browser | `i.ibb.co.com` diblokir. |
+| Semua di atas | Tidak ada yang menggagalkan render React; halaman tetap tampil dengan aset yang berhasil dimuat. |
+
+---
+
+## 11. Google Apps Script + Sheets — ekspor baris pembayaran
 
 Setiap payment yang jadi `paid` menghasilkan satu baris di spreadsheet client.
 Baris itu **tidak** dikirim langsung dari callback — callback hanya mengantre,
@@ -677,7 +746,7 @@ Langkah rinci, termasuk dua kegagalan umum (`host: docs.google.com` dan
 
 ---
 
-## 11. `/api/health` — satu titik diagnosa
+## 12. `/api/health` — satu titik diagnosa
 
 Satu request, tanpa autentikasi, tanpa membocorkan rahasia:
 
@@ -739,7 +808,7 @@ konfigurasinya hidup di database, bukan env. Statusnya dibaca dari
 
 ---
 
-## 12. Peran dan akses
+## 13. Peran dan akses
 
 Provider tidak mengubah otorisasi, tapi relevan saat mendiagnosa "kenapa saya
 tidak bisa buka halaman ini".
@@ -763,7 +832,7 @@ Yang perlu diingat saat mendiagnosa integrasi:
 
 ---
 
-## 13. Checklist menambah provider baru
+## 14. Checklist menambah provider baru
 
 Supaya tidak mengulang kesalahan yang sudah pernah terjadi di proyek ini:
 
@@ -790,7 +859,7 @@ Supaya tidak mengulang kesalahan yang sudah pernah terjadi di proyek ini:
 
 ---
 
-## 14. Peta file
+## 15. Peta file
 
 | Provider | Kode | Migrasi | UI admin |
 |---|---|---|---|
@@ -802,6 +871,12 @@ Supaya tidak mengulang kesalahan yang sudah pernah terjadi di proyek ini:
 | Google Places | `server/lib/googleReviews.js` | `002`, `003` | Site settings |
 | Tripadvisor | `server/lib/tripadvisorReviews.js` | `004`, `005` | Site settings |
 | Apps Script | `server/lib/sheets.js`, `docs/google-apps-script/Code.gs` | `014` | Payments → Sheet sync |
+| Google Fonts | `client/index.html` | — | — |
+| Pexels | `client/index.html`, `client/src/lib/format.js`, `client/src/styles/site.css` | — | — |
+| CDN Tripadvisor | `client/src/pages/Home.jsx` | — | — |
+| YouTube (nocookie) | `client/src/components/TourDialog.jsx` | — | — |
+| Imgbb | `client/index.html` | — | — |
+| `wa.me` | 16 tautan di `client/src` | — | — |
 
 Dokumen terkait:
 
