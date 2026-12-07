@@ -42,6 +42,46 @@ function safeHost(url) {
   }
 }
 
+/**
+ * Catches the wrong-URL mistakes before any network call, because each one
+ * otherwise surfaces as a vague HTTP error:
+ *   /projects/<id>/edit  → Apps Script editor page (where you edit code)
+ *   docs.google.com/...  → the spreadsheet itself
+ * Only a deployed Web App answers at script.google.com/macros/s/<id>/exec.
+ */
+function describeWrongUrl(url) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return 'SHEET_WEBHOOK_URL is not a valid URL.';
+  }
+
+  const host = parsed.host;
+  const path = parsed.pathname;
+
+  if (host === 'docs.google.com') {
+    return (
+      'SHEET_WEBHOOK_URL points at the spreadsheet, not the Web App. ' +
+      'Use the /exec URL from Apps Script → Deploy → Manage deployments.'
+    );
+  }
+  if (host === 'script.google.com' && /\/projects\//.test(path)) {
+    return (
+      'SHEET_WEBHOOK_URL is the Apps Script editor link (/projects/.../edit). ' +
+      'That page only edits code. Deploy it first (Deploy → New deployment → Web app), ' +
+      'then copy the /exec URL from Deploy → Manage deployments.'
+    );
+  }
+  if (host === 'script.google.com' && !/\/macros\/s\/[^/]+\/exec/.test(path)) {
+    return (
+      'SHEET_WEBHOOK_URL is a script.google.com URL but not a deployed Web App. ' +
+      'It must end with /macros/s/<deployment-id>/exec.'
+    );
+  }
+  return null;
+}
+
 function dateOnly(value) {
   if (!value) return '';
   if (typeof value === 'string') return value.slice(0, 10);
@@ -112,6 +152,9 @@ export async function enqueueSheetExport(payment, booking) {
  * HTTP errors otherwise:
  *   HTTP 405      → the URL is a Docs/Sheets edit link, not a Web App /exec
  *   HTML body     → deployment is not public ("Who has access: Anyone")
+ *
+ * Obvious wrong URLs (editor page, spreadsheet link) are rejected before any
+ * request is made — see describeWrongUrl().
  */
 export async function testSheetConnection() {
   const url = process.env.SHEET_WEBHOOK_URL;
@@ -120,6 +163,11 @@ export async function testSheetConnection() {
   }
   if (!process.env.SHEET_WEBHOOK_SECRET) {
     return { ok: false, message: 'SHEET_WEBHOOK_SECRET is not set on the server.' };
+  }
+
+  const wrongUrl = describeWrongUrl(url);
+  if (wrongUrl) {
+    return { ok: false, message: wrongUrl, detail: `host: ${safeHost(url)}` };
   }
 
   try {
