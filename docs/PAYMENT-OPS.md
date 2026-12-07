@@ -271,6 +271,33 @@ baris antrian) dan pengecekan `Order ID` di sisi Apps Script (satu order = satu 
 7. Verifikasi: buka `SHEET_WEBHOOK_URL` di browser → harus balas
    `{"ok":true,"service":"canyoning-bali-sheet"}`.
 
+### Kalau nilai `SHEET_WEBHOOK_SECRET` di Vercel tidak terlihat
+
+Vercel menyimpan environment variable sebagai **write-only**: setelah disimpan, nilainya
+tidak bisa dibaca lagi dari dashboard. Kalau saat membuatnya toggle **Sensitive**
+dinyalakan, nilainya benar-benar tidak bisa diambil lagi — termasuk lewat CLI.
+
+Jadi jangan mencoba membaca yang lama. **Rotasi** saja (±2 menit):
+
+1. Buat secret baru:
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+2. Vercel → Settings → Environment Variables → `SHEET_WEBHOOK_SECRET` → **Edit** → tempel
+   nilai baru → Save.
+3. Tempel **nilai yang sama** ke `var SECRET = '...'` di `Code.gs`.
+4. **Redeploy** Vercel, lalu Apps Script → **Deploy → Manage deployments → Edit →
+   Version: New version → Deploy**.
+5. Admin → Payments → **Sheet sync** → **Test connection**.
+
+Kalau hanya ingin tahu apakah nilai yang sekarang **cocok**, tidak perlu membaca nilainya:
+`Code.gs` sudah membandingkan keduanya. Tekan **Test connection** — `Bad secret` berarti
+beda, `Connected. Secret accepted` berarti sama.
+
+`npx vercel env pull` hanya berguna kalau variabelnya **tidak** ditandai Sensitive, dan
+hanya menarik environment **Development**. `vercel env ls` hanya menampilkan nama, bukan
+nilai.
+
 ### Kenapa secret lewat body, bukan header
 
 Apps Script `doPost(e)` **tidak** mengekspos HTTP header. Karena Web App bersifat publik
