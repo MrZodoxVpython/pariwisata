@@ -438,6 +438,8 @@ export const ID_DICTIONARY = {
   'Choose your preferred date.': 'Pilih tanggal pilihanmu.',
   'Choose a date from today onwards.': 'Pilih tanggal mulai hari ini.',
   'Choose between 1 and 8 guests.': 'Pilih antara 1 sampai 8 tamu.',
+  'Choose the number of guests.': 'Pilih jumlah tamu.',
+  'Select guests': 'Pilih tamu',
   'Choose a pickup area.': 'Pilih area penjemputan.',
   'Enter your full name.': 'Masukkan nama lengkapmu.',
   'Enter a valid email.': 'Masukkan email yang valid.',

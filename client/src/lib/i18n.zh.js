@@ -413,6 +413,8 @@ export const ZH_DICTIONARY = {
   'Choose your preferred date.': '请选择首选日期。',
   'Choose a date from today onwards.': '请选择今天或之后的日期。',
   'Choose between 1 and 8 guests.': '请选择 1 至 8 位客人。',
+  'Choose the number of guests.': '请选择客人数量。',
+  'Select guests': '选择客人',
   'Choose a pickup area.': '请选择接送区域。',
   'Enter your full name.': '请输入全名。',
   'Enter a valid email.': '请输入有效的邮箱。',

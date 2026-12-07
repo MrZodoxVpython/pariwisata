@@ -27,7 +27,7 @@ export default function BookingDialog() {
   const [tourId, setTourId] = useState('');
   const [date, setDate] = useState('');
   const [remaining, setRemaining] = useState(null);
-  const [people, setPeople] = useState(2);
+  const [people, setPeople] = useState('');
   const [pickupId, setPickupId] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -61,7 +61,7 @@ export default function BookingDialog() {
     setTourId(bookingTourId || tours[0]?.id || '');
     setDate(bookingPrefill?.date || addDays(localISO(), 1));
     setRemaining(null);
-    setPeople(Number(bookingPrefill?.people) || 2);
+    setPeople(Number(bookingPrefill?.people) || '');
     setPickupId(pickups[0]?.id || '');
     setName('');
     setEmail('');
@@ -81,9 +81,10 @@ export default function BookingDialog() {
 
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
-  // Keep the guest count within the selected canyon's daily capacity.
+  // Keep the guest count within the selected canyon's daily capacity. An empty
+  // value means "not chosen yet", so leave it empty instead of forcing a 1.
   useEffect(() => {
-    setPeople((current) => Math.min(Math.max(1, current), maxPeople));
+    setPeople((current) => (current === '' ? current : Math.min(Math.max(1, current), maxPeople)));
   }, [maxPeople]);
 
   const totals = useMemo(() => {
@@ -109,7 +110,8 @@ export default function BookingDialog() {
       if (!date) return fail('date', 'Choose your preferred date.');
       if (date < localISO()) return fail('date', 'Choose a date from today onwards.');
       if (remaining === 0) return fail('date', 'That date is fully booked. Pick another day.');
-      if (!people || people > maxPeople) return fail('people', `Only ${maxPeople} spot(s) left on that date.`);
+      if (!people) return fail('people', 'Choose the number of guests.');
+      if (people > maxPeople) return fail('people', `Only ${maxPeople} spot(s) left on that date.`);
       if (!pickup) return fail('pickup', 'Choose a pickup area.');
     }
     if (target === 2) {
@@ -289,7 +291,9 @@ export default function BookingDialog() {
                   onChange={(iso, spots) => {
                     setDate(iso);
                     setRemaining(spots);
-                    setPeople((current) => Math.min(Math.max(1, current), Math.max(1, spots)));
+                    setPeople((current) =>
+                      current === '' ? current : Math.min(Math.max(1, current), Math.max(1, spots))
+                    );
                   }}
                 />
                 {date && remaining !== null ? (
@@ -304,7 +308,8 @@ export default function BookingDialog() {
               </div>
               <div className={fieldClass('people')}>
                 <label htmlFor="bkPeople">Guests <span className="req">*</span></label>
-                <select id="bkPeople" name="people" required value={people} onChange={(event) => setPeople(Number(event.target.value))}>
+                <select id="bkPeople" name="people" required value={people} onChange={(event) => setPeople(event.target.value === '' ? '' : Number(event.target.value))}>
+                  <option value="">Select guests</option>
                   {peopleOptions.map((count) => <option key={count} value={count}>{count} {count === 1 ? 'guest' : 'guests'}</option>)}
                 </select>
                 {errorFor('people')}
@@ -319,7 +324,7 @@ export default function BookingDialog() {
               </div>
             </div>
             <div className="price-box" id="priceBox" aria-live="polite">
-              <div className="price-row"><span>{people} {people === 1 ? 'guest' : 'guests'} × {money(totals.price)}</span><span>{money(totals.subtotal)}</span></div>
+              <div className="price-row"><span>{people ? `${people} ${people === 1 ? 'guest' : 'guests'}` : 'Guests'} × {money(totals.price)}</span><span>{money(totals.subtotal)}</span></div>
               <div className="price-row"><span>Pickup · {pickup?.label || '—'}</span><span>{money(totals.pickupFee)}</span></div>
               <div className="price-row total"><span>Total</span><strong>{money(totals.total)}</strong></div>
               <p className="currency-note">25% deposit: {money(totals.deposit)} · Prices in IDR; converted amounts are approximate.</p>
