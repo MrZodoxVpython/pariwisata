@@ -8,6 +8,7 @@ import {
   sheetsConfigured,
   enqueueSheetExport,
   dispatchSheetExports,
+  testSheetConnection,
 } from '../../lib/sheets.js';
 
 const router = Router();
@@ -257,6 +258,23 @@ router.post(
   asyncHandler(async (req, res) => {
     const result = await dispatchSheetExports(50);
     await writeAudit(req, { action: 'sheet_dispatch', entity: 'sheet_export', diff: result });
+    res.json({ success: true, ...result });
+  })
+);
+
+/**
+ * POST /api/admin/payments/sheet-exports/test — verify the Apps Script Web
+ * App and the shared secret without appending a row to the client's sheet.
+ */
+router.post(
+  '/sheet-exports/test',
+  asyncHandler(async (req, res) => {
+    const result = await testSheetConnection();
+    await writeAudit(req, {
+      action: 'sheet_test',
+      entity: 'sheet_export',
+      diff: { ok: result.ok },
+    });
     res.json({ success: true, ...result });
   })
 );

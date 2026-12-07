@@ -92,6 +92,82 @@ export async function enqueueSheetExport(payment, booking) {
 }
 
 /**
+ * Verifies the Web App end to end without writing a row.
+ *
+ * Apps Script validates the secret *before* the payload, so posting an empty
+ * `values` array distinguishes the two failure modes cleanly:
+ *   wrong secret  → { ok: false, error: 'Bad secret' }
+ *   correct secret → { ok: false, error: 'Missing values' }  (nothing appended)
+ *
+ * Any non-JSON answer means the deployment is not public ("Who has access:
+ * Anyone"), because Google then serves an HTML sign-in page instead.
+ */
+export async function testSheetConnection() {
+  const url = process.env.SHEET_WEBHOOK_URL;
+  if (!url) {
+    return { ok: false, message: 'SHEET_WEBHOOK_URL is not set on the server.' };
+  }
+  if (!process.env.SHEET_WEBHOOK_SECRET) {
+    return { ok: false, message: 'SHEET_WEBHOOK_SECRET is not set on the server.' };
+  }
+
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ secret: process.env.SHEET_WEBHOOK_SECRET, values: [] }),
+    });
+    const raw = await response.text();
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        message: `Web App answered HTTP ${response.status}.`,
+        detail: raw.slice(0, 200),
+      };
+    }
+
+    let body;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return {
+        ok: false,
+        message: 'Web App did not return JSON — set "Who has access" to "Anyone" and redeploy.',
+        detail: raw.slice(0, 200),
+      };
+    }
+
+    if (body.error === 'Bad secret') {
+      return {
+        ok: false,
+        message: 'Secret mismatch: SECRET in Code.gs differs from SHEET_WEBHOOK_SECRET.',
+      };
+    }
+    if (body.error === 'Missing values') {
+      return { ok: true, message: 'Connected. Secret accepted; no row was written.' };
+    }
+    if (body.ok === true) {
+      return { ok: true, message: 'Connected.' };
+    }
+    return {
+      ok: false,
+      message: body.error || 'Unexpected answer from the Web App.',
+      detail: raw.slice(0, 200),
+    };
+  } catch (error) {
+    const timedOut = error.name === 'TimeoutError' || /abort|timeout/i.test(error.message);
+    return {
+      ok: false,
+      message: timedOut
+        ? 'Web App did not answer within 15s.'
+        : `Could not reach the Web App: ${error.message}`,
+    };
+  }
+}
+
+/**
  * Pushes queued rows to the Apps Script Web App. Each row is marked
  * sent/failed independently so one bad row cannot block the rest.
  * `ids` limits the run to specific rows (used right after a payment).

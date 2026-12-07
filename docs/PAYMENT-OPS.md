@@ -301,3 +301,22 @@ Header dibuat otomatis di baris 1 (bold + frozen) saat baris pertama masuk.
 
 Semuanya boolean — tidak ada nilai secret yang bocor. Kalau `sheetConfigured: false`,
 berarti `SHEET_WEBHOOK_URL` belum masuk ke deployment yang aktif.
+
+### Test connection (tanpa menulis baris)
+
+Admin → Payments → tab **Sheet sync** → tombol **Test connection**. Endpoint-nya
+`POST /api/admin/payments/sheet-exports/test`.
+
+Cara kerjanya: server mengirim `POST` dengan `values: []`. `Code.gs` memeriksa secret
+**sebelum** payload, jadi hasilnya membedakan dua masalah tanpa pernah menambah baris:
+
+| Jawaban Web App | Arti |
+| --- | --- |
+| `{ ok: false, error: 'Missing values' }` | Secret benar, koneksi hidup. **Tidak ada baris ditulis.** |
+| `{ ok: false, error: 'Bad secret' }` | `SECRET` di `Code.gs` ≠ `SHEET_WEBHOOK_SECRET` di Vercel. |
+| HTML (halaman login Google) | Deployment belum "Who has access: **Anyone**". |
+| Timeout / `fetch failed` | URL salah, atau Apps Script tidak merespons dalam 15 detik. |
+
+**Dispatch queue yang menghasilkan `0 row(s) sent, 0 failed` itu normal** kalau belum ada
+payment berstatus `paid` — antrean memang kosong. Baris hanya dibuat saat payment jadi
+`paid`. Untuk membuktikan end-to-end, buat satu transaksi sandbox Duitku lalu selesaikan.

@@ -196,6 +196,18 @@ export default function Payments() {
     }
   };
 
+  const testSheets = async () => {
+    setError('');
+    setNotice('');
+    try {
+      const payload = await adminApi.post('/payments/sheet-exports/test');
+      if (payload.ok) setNotice(payload.message || 'Connected.');
+      else setError(payload.message || 'Connection failed.');
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   return (
     <>
       <PageHeader
@@ -207,7 +219,10 @@ export default function Payments() {
               Refresh
             </button>
             {tab === 'sheet' ? (
-              <button type="button" className="admin-btn ghost" onClick={dispatchSheets}>Dispatch queue</button>
+              <>
+                <button type="button" className="admin-btn ghost" onClick={testSheets}>Test connection</button>
+                <button type="button" className="admin-btn ghost" onClick={dispatchSheets}>Dispatch queue</button>
+              </>
             ) : (
               <button type="button" className="admin-btn ghost" onClick={expireStale}>Expire stale</button>
             )}
