@@ -124,6 +124,9 @@ export async function dispatchSheetExports(limit = 20, { ids = null } = {}) {
       const response = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        // Apps Script cold starts are slow, but this runs inside the payment
+        // callback — it must never hold the request open indefinitely.
+        signal: AbortSignal.timeout(10000),
         body: JSON.stringify({
           secret: process.env.SHEET_WEBHOOK_SECRET || '',
           columns: item.payload?.columns || COLUMNS,
