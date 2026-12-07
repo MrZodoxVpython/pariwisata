@@ -4,6 +4,7 @@ import { asyncHandler, httpError, cleanString } from '../lib/http.js';
 import { serializeBooking } from '../lib/serializers.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 import { queueNotification, dispatchQueued } from '../lib/notifications.js';
+import { enqueueSheetExport, dispatchSheetExports } from '../lib/sheets.js';
 import {
   PAYMENT_METHODS,
   createTransaction,
@@ -380,6 +381,18 @@ router.post(
             await dispatchQueued(ids.length, { ids });
           } catch (error) {
             console.error('Immediate notification dispatch failed:', error.message);
+          }
+        }
+
+        // Mirror the paid order into the client's Google Sheet. Queued first so
+        // a Sheets outage can never fail the callback; a failed push stays
+        // `queued` and the daily cron / admin "Resend" retries it.
+        const sheetRow = await enqueueSheetExport({ ...payment, status: 'paid' }, booking);
+        if (sheetRow?.id) {
+          try {
+            await dispatchSheetExports(1, { ids: [sheetRow.id] });
+          } catch (error) {
+            console.error('Immediate sheet export failed:', error.message);
           }
         }
       }

@@ -4,6 +4,11 @@ import { asyncHandler, httpError, cleanString } from '../../lib/http.js';
 import { writeAudit } from '../../lib/audit.js';
 import { checkTransaction, isDuitkuConfigured } from '../../lib/duitku.js';
 import { expireStalePayments } from '../../lib/notifications.js';
+import {
+  sheetsConfigured,
+  enqueueSheetExport,
+  dispatchSheetExports,
+} from '../../lib/sheets.js';
 
 const router = Router();
 
@@ -160,6 +165,102 @@ router.get(
   })
 );
 
+/** GET /api/admin/payments/sheet-exports — Google Sheet export queue. */
+router.get(
+  '/sheet-exports',
+  asyncHandler(async (req, res) => {
+    const status = cleanString(req.query.status, 20);
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
+
+    const params = [];
+    let where = '';
+    if (['queued', 'sent', 'failed', 'skipped'].includes(status)) {
+      params.push(status);
+      where = 'where status = $1';
+    }
+
+    const [count, data] = await Promise.all([
+      query(`select count(*)::int as count from public.sheet_exports ${where}`, params),
+      query(
+        `select * from public.sheet_exports ${where}
+          order by created_at desc
+          limit $${params.length + 1} offset $${params.length + 2}`,
+        [...params, limit, (page - 1) * limit]
+      ),
+    ]);
+
+    res.json({
+      success: true,
+      configured: sheetsConfigured(),
+      exports: data.rows.map((row) => ({
+        id: row.id,
+        paymentId: row.payment_id,
+        merchantOrderId: row.merchant_order_id,
+        status: row.status,
+        attempts: row.attempts,
+        error: row.error,
+        createdAt: row.created_at,
+        sentAt: row.sent_at,
+        values: row.payload?.values || [],
+      })),
+      total: count.rows[0].count,
+      page,
+      limit,
+    });
+  })
+);
+
+/** POST /api/admin/payments/sheet-exports/:id/resend — requeue one row. */
+router.post(
+  '/sheet-exports/:id/resend',
+  asyncHandler(async (req, res) => {
+    const { rows } = await query(
+      `update public.sheet_exports
+          set status = 'queued', attempts = 0, error = null
+        where id = $1 returning *`,
+      [req.params.id]
+    );
+    if (!rows[0]) throw httpError(404, 'Sheet export not found.');
+
+    let result = { processed: 0, sent: 0, failed: 0 };
+    try {
+      result = await dispatchSheetExports(1, { ids: [rows[0].id] });
+    } catch (error) {
+      console.error('Sheet resend failed:', error.message);
+    }
+
+    await writeAudit(req, {
+      action: 'sheet_resend',
+      entity: 'sheet_export',
+      entityId: rows[0].id,
+      diff: result,
+    });
+
+    const fresh = await query('select * from public.sheet_exports where id = $1', [rows[0].id]);
+    res.json({
+      success: true,
+      export: {
+        id: fresh.rows[0].id,
+        status: fresh.rows[0].status,
+        attempts: fresh.rows[0].attempts,
+        error: fresh.rows[0].error,
+      },
+      result,
+    });
+  })
+);
+
+/** POST /api/admin/payments/sheet-exports/dispatch — flush the whole queue. */
+router.post(
+  '/sheet-exports/dispatch',
+  asyncHandler(async (req, res) => {
+    const result = await dispatchSheetExports(50);
+    await writeAudit(req, { action: 'sheet_dispatch', entity: 'sheet_export', diff: result });
+    res.json({ success: true, ...result });
+  })
+);
+
 /** GET /api/admin/payments/:id — single payment detail. */
 router.get(
   '/:id',
@@ -223,6 +324,18 @@ router.post(
         [payment.booking_id]
       );
       changed = true;
+
+      // A manual recheck can be the moment we learn the money arrived, so the
+      // spreadsheet must be updated here too — same queue as the callback.
+      const bookingRows = await query('select * from public.booking_requests where id = $1', [payment.booking_id]);
+      const sheetRow = await enqueueSheetExport({ ...payment, status: 'paid' }, bookingRows.rows[0]);
+      if (sheetRow?.id) {
+        try {
+          await dispatchSheetExports(1, { ids: [sheetRow.id] });
+        } catch (error) {
+          console.error('Immediate sheet export failed:', error.message);
+        }
+      }
     } else if (remote?.statusCode === '02' && payment.status === 'pending') {
       await query(
         `update public.payments set status = 'expired', last_checked_at = now(), updated_at = now() where id = $1`,

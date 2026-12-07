@@ -3,6 +3,7 @@ import { query } from '../../lib/db.js';
 import { asyncHandler, cleanString } from '../../lib/http.js';
 import { requireAdmin } from '../../middleware/admin.js';
 import { dispatchQueued, queueReminders, expireStalePayments } from '../../lib/notifications.js';
+import { dispatchSheetExports } from '../../lib/sheets.js';
 
 const router = Router();
 
@@ -10,7 +11,15 @@ async function runDispatch() {
   const reminders = await queueReminders();
   const expired = await expireStalePayments();
   const result = await dispatchQueued(50);
-  return { reminders, ...expired, ...result };
+  // Retry any Google Sheet rows that failed to push earlier. Independent of
+  // notifications so a Sheets outage cannot block email/WhatsApp delivery.
+  let sheets = { processed: 0, sent: 0, failed: 0 };
+  try {
+    sheets = await dispatchSheetExports(50);
+  } catch (error) {
+    console.error('Sheet dispatch failed:', error.message);
+  }
+  return { reminders, ...expired, ...result, sheets };
 }
 
 /**

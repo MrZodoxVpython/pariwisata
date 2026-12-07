@@ -13,6 +13,7 @@ import contactRoutes from './routes/contact.js';
 import paymentRoutes from './routes/payments.js';
 import adminRoutes from './routes/admin/index.js';
 import { paymentConfigSummary } from './lib/duitku.js';
+import { sheetsConfigured } from './lib/sheets.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(here, '.env') });
@@ -66,6 +67,14 @@ app.get('/api/health', async (req, res) => {
       // Non-secret diagnostic: shows whether Duitku env vars reached this
       // deployment, without exposing the merchant code or API key.
       payments: paymentConfigSummary(),
+      // Same idea for the optional integrations: tells us whether the env
+      // vars arrived without revealing the secret values.
+      integrations: {
+        emailConfigured: Boolean(process.env.RESEND_API_KEY),
+        whatsappConfigured: Boolean(process.env.FONNTE_TOKEN),
+        cronSecretSet: Boolean(process.env.CRON_SECRET),
+        sheetConfigured: sheetsConfigured(),
+      },
     });
   } catch (error) {
     res.status(503).json({

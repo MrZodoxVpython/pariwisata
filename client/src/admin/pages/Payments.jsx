@@ -9,6 +9,40 @@ import { formatMoney } from '../../lib/format';
 
 const STATUSES = ['', 'pending', 'paid', 'failed', 'expired', 'cancelled'];
 const OUTCOMES = ['', 'accepted', 'rejected', 'duplicate'];
+const SHEET_STATUSES = ['', 'queued', 'sent', 'failed', 'skipped'];
+
+function SheetTable({ rows, loading, onResend }) {
+  return (
+    <DataTable
+      loading={loading}
+      rows={rows}
+      empty="No sheet exports yet. They appear here once a payment is paid."
+      columns={[
+        { key: 'createdAt', label: 'Queued', render: (value) => new Date(value).toLocaleString('en-GB') },
+        { key: 'merchantOrderId', label: 'Order' },
+        { key: 'status', label: 'Status', render: (value) => <StatusBadge status={value} /> },
+        { key: 'attempts', label: 'Tries' },
+        { key: 'error', label: 'Error', render: (value) => <span className="admin-clamp">{value || '—'}</span> },
+        {
+          key: 'id',
+          label: 'Actions',
+          render: (_, row) => (
+            <button
+              type="button"
+              className="admin-btn ghost sm"
+              onClick={(event) => {
+                event.stopPropagation();
+                onResend(row);
+              }}
+            >
+              Resend
+            </button>
+          ),
+        },
+      ]}
+    />
+  );
+}
 
 function LogTable({ webhooks, loading }) {
   return (
@@ -39,6 +73,9 @@ export default function Payments() {
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState(null);
+  const [sheetExports, setSheetExports] = useState([]);
+  const [sheetStatus, setSheetStatus] = useState('');
+  const [sheetConfigured, setSheetConfigured] = useState(null);
 
   const loadPayments = () => {
     setLoading(true);
@@ -67,11 +104,32 @@ export default function Payments() {
       .finally(() => setLoading(false));
   };
 
+  const loadSheetExports = () => {
+    setLoading(true);
+    const search = new URLSearchParams({ limit: '100' });
+    if (sheetStatus) search.set('status', sheetStatus);
+    adminApi
+      .get(`/payments/sheet-exports?${search.toString()}`)
+      .then((payload) => {
+        setSheetExports(payload.exports || []);
+        setSheetConfigured(payload.configured);
+      })
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
+  };
+
+  const refreshCurrent = () => {
+    if (tab === 'payments') loadPayments();
+    else if (tab === 'webhooks') loadWebhooks();
+    else loadSheetExports();
+  };
+
   useEffect(() => {
     if (tab === 'payments') loadPayments();
-    else loadWebhooks();
+    else if (tab === 'webhooks') loadWebhooks();
+    else loadSheetExports();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, status, outcome]);
+  }, [tab, status, outcome, sheetStatus]);
 
   const recheck = async (row) => {
     setError('');
@@ -110,6 +168,34 @@ export default function Payments() {
     }
   };
 
+  const resendSheet = async (row) => {
+    setError('');
+    setNotice('');
+    try {
+      const payload = await adminApi.post(`/payments/sheet-exports/${row.id}/resend`);
+      setNotice(
+        payload.export.status === 'sent'
+          ? `Row ${row.merchantOrderId} pushed to the spreadsheet.`
+          : `Resend failed: ${payload.export.error || 'unknown error'}`
+      );
+      loadSheetExports();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const dispatchSheets = async () => {
+    setError('');
+    setNotice('');
+    try {
+      const payload = await adminApi.post('/payments/sheet-exports/dispatch');
+      setNotice(`${payload.sent} row(s) sent, ${payload.failed} failed.`);
+      loadSheetExports();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   return (
     <>
       <PageHeader
@@ -117,10 +203,14 @@ export default function Payments() {
         subtitle="Duitku transactions and the raw callback log. Recheck asks Duitku for the authoritative status when a callback never arrived."
         actions={
           <>
-            <button type="button" className="admin-btn ghost" onClick={() => (tab === 'payments' ? loadPayments() : loadWebhooks())}>
+            <button type="button" className="admin-btn ghost" onClick={refreshCurrent}>
               Refresh
             </button>
-            <button type="button" className="admin-btn ghost" onClick={expireStale}>Expire stale</button>
+            {tab === 'sheet' ? (
+              <button type="button" className="admin-btn ghost" onClick={dispatchSheets}>Dispatch queue</button>
+            ) : (
+              <button type="button" className="admin-btn ghost" onClick={expireStale}>Expire stale</button>
+            )}
           </>
         }
       />
@@ -135,26 +225,44 @@ export default function Payments() {
         <button type="button" className={`admin-btn sm ${tab === 'webhooks' ? 'primary' : 'ghost'}`} onClick={() => setTab('webhooks')}>
           Callback log
         </button>
-        <input
-          placeholder="Search order, name or tour"
-          value={term}
-          onChange={(event) => setTerm(event.target.value)}
-          onKeyDown={(event) => (event.key === 'Enter' ? (tab === 'payments' ? loadPayments() : loadWebhooks()) : null)}
-        />
+        <button type="button" className={`admin-btn sm ${tab === 'sheet' ? 'primary' : 'ghost'}`} onClick={() => setTab('sheet')}>
+          Sheet sync
+        </button>
+        {tab !== 'sheet' ? (
+          <input
+            placeholder="Search order, name or tour"
+            value={term}
+            onChange={(event) => setTerm(event.target.value)}
+            onKeyDown={(event) => (event.key === 'Enter' ? (tab === 'payments' ? loadPayments() : loadWebhooks()) : null)}
+          />
+        ) : null}
         {tab === 'payments' ? (
           <select value={status} onChange={(event) => setStatus(event.target.value)}>
             {STATUSES.map((value) => (
               <option key={value} value={value}>{value ? value : 'All statuses'}</option>
             ))}
           </select>
-        ) : (
+        ) : tab === 'webhooks' ? (
           <select value={outcome} onChange={(event) => setOutcome(event.target.value)}>
             {OUTCOMES.map((value) => (
               <option key={value} value={value}>{value ? value : 'All outcomes'}</option>
             ))}
           </select>
+        ) : (
+          <select value={sheetStatus} onChange={(event) => setSheetStatus(event.target.value)}>
+            {SHEET_STATUSES.map((value) => (
+              <option key={value} value={value}>{value ? value : 'All statuses'}</option>
+            ))}
+          </select>
         )}
       </div>
+
+      {tab === 'sheet' && sheetConfigured === false ? (
+        <p className="admin-error">
+          Google Sheet is not configured. Set <code>SHEET_WEBHOOK_URL</code> and <code>SHEET_WEBHOOK_SECRET</code> in the
+          server environment, then redeploy.
+        </p>
+      ) : null}
 
       {tab === 'payments' && totals ? (
         <div className="admin-stats">
@@ -199,8 +307,10 @@ export default function Payments() {
               },
             ]}
           />
-        ) : (
+        ) : tab === 'webhooks' ? (
           <LogTable webhooks={webhooks} loading={loading} />
+        ) : (
+          <SheetTable rows={sheetExports} loading={loading} onResend={resendSheet} />
         )}
       </div>
 

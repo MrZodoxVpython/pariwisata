@@ -107,6 +107,11 @@ MAIL_FROM=Canyoning Bali <info@canyoningbali.id>
 FONNTE_TOKEN=
 CRON_SECRET=<string-random>                        # dipakai Vercel cron untuk dispatch
 
+# --- Google Sheet (opsional) ---
+# Deploy docs/google-apps-script/Code.gs sebagai Web App, lalu tempel URL /exec.
+SHEET_WEBHOOK_URL=
+SHEET_WEBHOOK_SECRET=<string-random>               # harus sama dengan SECRET di Code.gs
+
 # --- Pembayaran Duitku (QRIS + ATM Bersama) ---
 DUITKU_MERCHANT_CODE=<merchant-code-dari-portal-duitku>
 DUITKU_API_KEY=<api-key-dari-portal-duitku>

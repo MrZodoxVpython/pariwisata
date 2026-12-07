@@ -20,7 +20,7 @@ Audit terhadap 7 klaim pitch "integrasi payment beres":
 | Notif WA/email otomatis saat order lunas | ✅ Setelah hardening | Sebelumnya hanya ke admin & menunggu cron harian. Sekarang ada notif ke **guest** dan dikirim segera setelah callback |
 | Log + retry kalau webhook gagal | ✅ Setelah hardening | Tabel `webhook_logs` mencatat semua callback (accepted/rejected/duplicate). Retry notifikasi `attempts < 3` |
 | Uang langsung ke akun gateway client | ✅ By design | Tidak ada rekening perantara |
-| Google Sheet | ❌ Tidak ada | Tidak ada integrasi Sheets sama sekali. Perlu pekerjaan terpisah |
+| Google Sheet | ✅ Kode siap, tinggal deploy | Antrian `sheet_exports` + `server/lib/sheets.js` + `docs/google-apps-script/Code.gs`. Belum aktif sampai Web App di-deploy dan env diisi — lihat §8 |
 
 ---
 
@@ -171,11 +171,11 @@ Urutan pengujian yang lazim dipakai:
 
 | # | Item | Kenapa penting |
 |---|---|---|
-| 1 | Isi `RESEND_API_KEY` dan `FONNTE_TOKEN` di env produksi | Tanpa ini semua notifikasi (termasuk ke guest) hanya menumpuk `queued` dan tidak pernah terkirim |
-| 2 | Set `CRON_SECRET` di Vercel | Tanpa secret, endpoint dispatch jatuh ke jalur admin-auth; cron Vercel tetap jalan, tapi sebaiknya di-set |
+| 1 | Isi `RESEND_API_KEY` dan `FONNTE_TOKEN` di env produksi | Tanpa ini semua notifikasi (termasuk ke guest) hanya menumpuk `queued` dan tidak pernah terkirim. `FONNTE_TOKEN` opsional — lihat §7 |
+| 2 | Set `CRON_SECRET` di Vercel | Tanpa secret, endpoint dispatch jatuh ke jalur admin-auth → cron harian kena 401 |
 | 3 | Verifikasi `DUITKU_MERCHANT_CODE` produksi terdaftar di dashboard Duitku | Signature callback hanya valid bila merchant code + API key sama |
 | 4 | Daftarkan callback URL `{APP_BASE_URL}/api/payments/callback` di portal Duitku | Kalau belum, tidak ada callback yang dikirim |
-| 5 | Putuskan perlu Google Sheet atau tidak | Saat ini **tidak ada** integrasi Sheets sama sekali |
+| 5 | Deploy `Code.gs` + set `SHEET_WEBHOOK_URL` / `SHEET_WEBHOOK_SECRET` | Kode integrasi Sheets **sudah ada** (§8), tapi belum aktif sampai Web App di-deploy dan env diisi |
 
 ### Hal yang sengaja belum dibuat
 
@@ -185,7 +185,8 @@ Urutan pengujian yang lazim dipakai:
   dengan `checkTransaction`. Kalau perlu, tambahkan cron yang memanggil `recheck` massal
   (perhatikan rate limit Duitku: `transactionStatus` bisa memblokir merchant ~1 jam bila
   dipanggil terlalu sering — lihat throttle 2 menit di `/api/payments/status/:orderId`).
-- **Google Sheets** — belum ada.
+- **Sinkronisasi dua arah ke Sheets** — hanya satu arah (DB → Sheet). Edit di Sheet tidak
+  mengubah database. Ini disengaja: Sheet adalah salinan untuk client, bukan sumber kebenaran.
 
 ---
 
@@ -194,12 +195,15 @@ Urutan pengujian yang lazim dipakai:
 | File | Peran |
 |---|---|
 | `server/lib/duitku.js` | `createTransaction`, `checkTransaction`, `verifyCallback`, `callbackSignature`, auto-fallback channel QRIS |
-| `server/routes/payments.js` | Buat payment, callback + `logWebhook`, status polling |
+| `server/routes/payments.js` | Buat payment, callback + `logWebhook`, status polling, hook export Sheet |
 | `server/lib/notifications.js` | Template, `dispatchQueued`, `queueReminders`, `expireStalePayments` |
-| `server/routes/admin/payments.js` | API admin payments + webhook log + recheck |
-| `server/routes/admin/notifications.js` | Cron dispatch (reminders + expiry + kirim) |
-| `client/src/admin/pages/Payments.jsx` | Halaman admin Payments & Callback log |
+| `server/lib/sheets.js` | `enqueueSheetExport`, `dispatchSheetExports`, `buildSheetRow` |
+| `server/routes/admin/payments.js` | API admin payments + webhook log + recheck + antrian Sheet |
+| `server/routes/admin/notifications.js` | Cron dispatch (reminders + expiry + notif + retry Sheet) |
+| `client/src/admin/pages/Payments.jsx` | Halaman admin Payments, Callback log, Sheet sync |
 | `server/db/migrations/013_payment_ops.sql` | `webhook_logs`, `payments.expires_at`, switch notif customer |
+| `server/db/migrations/014_sheet_exports.sql` | Tabel antrian `sheet_exports` |
+| `docs/google-apps-script/Code.gs` | Skrip Apps Script siap tempel (penerima baris Sheet) |
 | `vercel.json` | Cron harian `0 3 * * *` (batas Vercel Hobby); konfirmasi guest dikirim langsung dari callback |
 
 ---
@@ -213,3 +217,87 @@ Urutan pengujian yang lazim dipakai:
   + `fellBackFrom` supaya terlihat di log kalau fallback terjadi.
 - Pembayaran QRIS sandbox yang berhasil: `CB-MXC2667Q47` (Rp 875.000) via **SP**.
 - Jangan mengandalkan `SQ` selama channel itu belum diaktifkan di portal Duitku.
+
+---
+
+## 7. WhatsApp (Fonnte) — opsional, ada risiko blokir
+
+Fonnte bukan API resmi WhatsApp: ia menyambung **nomor WhatsApp biasa** lewat protokol
+WhatsApp Web. "Device" di dashboard Fonnte = satu nomor yang di-scan QR-nya, dan
+**token device** itulah yang dipakai sebagai `FONNTE_TOKEN`.
+
+Konsekuensi yang harus diketahui client:
+
+- Nomor pengirim harus nomor WhatsApp aktif (disarankan **nomor khusus**, bukan nomor
+  pribadi owner). HP harus tetap online dan WhatsApp tidak boleh logout.
+- WhatsApp melarang client tidak resmi, jadi blokir **mungkin** terjadi. Profil paling
+  aman adalah notifikasi transaksional volume kecil (kasus project ini); yang berisiko
+  adalah blast promosi massal.
+- Kalau WA gagal, baris notifikasi jadi `failed` setelah 3 percobaan — email tetap
+  terkirim, jadi guest tidak kehilangan konfirmasi.
+
+Karena itu `FONNTE_TOKEN` **tidak wajib**. Kalau belum siap, matikan
+`notify_customer_whatsapp` di **Admin → Settings → Customer confirmations** dan biarkan
+`notify_whatsapp` (admin) aktif dengan nomor owner. Alternatif resmi jangka panjang:
+WhatsApp Cloud API (Meta) — perlu verifikasi bisnis dan template yang di-approve.
+
+---
+
+## 8. Google Sheet export
+
+### Alur
+
+1. Payment jadi `paid` (callback Duitku **atau** tombol `Recheck` di admin) →
+   `enqueueSheetExport()` menulis satu baris ke `public.sheet_exports`.
+2. Baris itu langsung dikirim (`dispatchSheetExports(1, { ids })`) ke Apps Script Web App.
+3. Kalau gagal → tetap `queued`, `attempts` naik. Cron harian dan tombol
+   **Dispatch queue** di admin mencoba ulang sampai `attempts >= 3` (lalu `failed`).
+4. Admin → Payments → tab **Sheet sync** menampilkan status, error, dan tombol **Resend**.
+
+Idempotensi berlapis: unique index `sheet_exports_payment_key` (satu payment = satu
+baris antrian) dan pengecekan `Order ID` di sisi Apps Script (satu order = satu baris Sheet).
+
+### Setup (sekali, ±10 menit)
+
+1. Buat Google Sheet kosong milik client.
+2. **Extensions → Apps Script** → hapus isi `Code.gs` → tempel isi
+   `docs/google-apps-script/Code.gs`.
+3. Ganti `var SECRET = '...'` dengan nilai `SHEET_WEBHOOK_SECRET` (harus sama persis).
+4. **Deploy → New deployment → Web app**:
+   - Execute as: **Me**
+   - Who has access: **Anyone**
+5. Copy URL yang berakhiran `/exec` → set `SHEET_WEBHOOK_URL` di Vercel.
+6. Set `SHEET_WEBHOOK_SECRET` di Vercel → **redeploy** (env baru tidak aktif tanpa deploy ulang).
+7. Verifikasi: buka `SHEET_WEBHOOK_URL` di browser → harus balas
+   `{"ok":true,"service":"canyoning-bali-sheet"}`.
+
+### Kenapa secret lewat body, bukan header
+
+Apps Script `doPost(e)` **tidak** mengekspos HTTP header. Karena Web App bersifat publik
+(access: Anyone), request tanpa secret yang cocok akan ditolak `{ ok: false, error: 'Bad secret' }`.
+Tanpa ini siapa pun bisa menyuntik baris palsu ke spreadsheet client.
+
+### Kolom Sheet
+
+```
+Tanggal | Order ID | Nama | Email | WhatsApp | Tour | Tanggal Tour |
+Peserta | Pickup | Amount | Plan | Method | Status | Paid At
+```
+
+Header dibuat otomatis di baris 1 (bold + frozen) saat baris pertama masuk.
+
+### Diagnostik
+
+`GET /api/health` sekarang mengembalikan blok `integrations`:
+
+```json
+"integrations": {
+  "emailConfigured": true,
+  "whatsappConfigured": false,
+  "cronSecretSet": true,
+  "sheetConfigured": true
+}
+```
+
+Semuanya boolean — tidak ada nilai secret yang bocor. Kalau `sheetConfigured: false`,
+berarti `SHEET_WEBHOOK_URL` belum masuk ke deployment yang aktif.
