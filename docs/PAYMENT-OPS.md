@@ -315,6 +315,7 @@ Cara kerjanya: server mengirim `POST` dengan `values: []`. `Code.gs` memeriksa s
 | `{ ok: false, error: 'Missing values' }` | Secret benar, koneksi hidup. **Tidak ada baris ditulis.** |
 | `{ ok: false, error: 'Bad secret' }` | `SECRET` di `Code.gs` ≠ `SHEET_WEBHOOK_SECRET` di Vercel. |
 | HTTP 405 + `host: docs.google.com` | Yang dipasang link **spreadsheet**, bukan URL Web App. Lihat di bawah. |
+| HTML "Fungsi skrip tidak ditemukan: doGet" | Versi yang di-deploy **tidak berisi kode**. Lihat di bawah. |
 | HTML (halaman login Google) | Deployment belum "Who has access: **Anyone**". |
 | Timeout / `fetch failed` | URL salah, atau Apps Script tidak merespons dalam 15 detik. |
 
@@ -330,6 +331,36 @@ bukan URL Web App. Keduanya beda tempat:
 
 Perbaiki: ganti `SHEET_WEBHOOK_URL` di Vercel dengan URL `/exec`, lalu **Redeploy**
 (env tidak aktif tanpa deploy ulang), kemudian tekan **Test connection** lagi.
+
+#### Kalau muncul `Fungsi skrip tidak ditemukan: doGet`
+
+URL `/exec` sudah benar, tapi **versi yang di-deploy tidak berisi kode**. Biasanya karena
+Web App di-deploy sebelum `Code.gs` ditempel, atau setelah mengedit kode tapi deployment
+tidak diperbarui.
+
+Perbaiki:
+
+1. Buka project Apps Script → pastikan `Code.gs` berisi seluruh isi
+   `docs/google-apps-script/Code.gs` (bukan kosong).
+2. **Deploy → Manage deployments →** ikon pensil (**Edit**) → **Version: New version**
+   → **Deploy**.
+   Save saja **tidak** cukup: URL `/exec` tetap menunjuk versi lama sampai versi baru
+   di-deploy.
+3. Tekan **Test connection** lagi.
+
+#### Kalau script-nya standalone (dibuat dari script.google.com/home)
+
+Script yang tidak dibuat lewat **Extensions → Apps Script** dari dalam Sheet tidak punya
+spreadsheet aktif, sehingga `SpreadsheetApp.getActiveSpreadsheet()` bernilai `null`.
+
+Dua pilihan:
+
+- **Disarankan** — buat ulang dari dalam Sheet: buka Sheet tujuan → **Extensions →
+  Apps Script** → tempel `Code.gs` → deploy.
+- Isi `var SPREADSHEET_ID = '<id>'` di baris atas `Code.gs`. Id diambil dari URL Sheet:
+  `docs.google.com/spreadsheets/d/<ID>/edit`. Kalau `SPREADSHEET_ID` kosong dan script
+  standalone, `Code.gs` membalas error yang menjelaskan hal ini, bukan
+  `Cannot read properties of null`.
 
 **Dispatch queue yang menghasilkan `0 row(s) sent, 0 failed` itu normal** kalau belum ada
 payment berstatus `paid` — antrean memang kosong. Baris hanya dibuat saat payment jadi

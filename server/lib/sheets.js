@@ -82,6 +82,37 @@ function describeWrongUrl(url) {
   return null;
 }
 
+/**
+ * Google answers a broken Web App with an HTML page and HTTP 200, so the status
+ * code says nothing. The page text is the only clue, and two are common:
+ *   "Script function not found: doGet" → the deployed version has no code
+ *   a Google sign-in page              → the deployment is not public
+ */
+function describeHtmlError(raw) {
+  const text = raw
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (/script function not found|fungsi skrip tidak ditemukan/i.test(text)) {
+    return (
+      'The deployed version has no doGet/doPost. Paste docs/google-apps-script/Code.gs ' +
+      'into the script, then Deploy → Manage deployments → Edit → Version: New version.'
+    );
+  }
+  if (/sign in|masuk|accounts\.google\.com/i.test(text)) {
+    return (
+      'Google served a sign-in page. Deploy as a Web App with "Execute as: Me" and ' +
+      '"Who has access: Anyone".'
+    );
+  }
+  return null;
+}
+
 function dateOnly(value) {
   if (!value) return '';
   if (typeof value === 'string') return value.slice(0, 10);
@@ -201,14 +232,16 @@ export async function testSheetConnection() {
       };
     }
 
-    // Google serves an HTML sign-in / consent page when the deployment is not
-    // reachable anonymously, regardless of the status code.
+    // A broken deployment still answers HTTP 200 with an HTML page, so the
+    // status code proves nothing. The page text is the only real clue.
     if (isHtml) {
+      const explained = describeHtmlError(raw);
       return {
         ok: false,
         message:
+          explained ||
           'The URL returned an HTML page, not JSON. Deploy it as a Web App with ' +
-          '"Execute as: Me" and "Who has access: Anyone", then use the /exec URL.',
+            '"Execute as: Me" and "Who has access: Anyone", then use the /exec URL.',
         detail: `host: ${host}`,
       };
     }

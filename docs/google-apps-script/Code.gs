@@ -26,6 +26,12 @@ var SECRET = 'GANTI-DENGAN-SHEET_WEBHOOK_SECRET';
 // Nama sheet tujuan. Dibuat otomatis kalau belum ada.
 var SHEET_NAME = 'Bookings';
 
+// Opsional — hanya perlu kalau script ini STANDALONE (dibuat dari
+// script.google.com/home), bukan dari Extensions → Apps Script di dalam Sheet.
+// Ambil id dari URL spreadsheet: docs.google.com/spreadsheets/d/<ID>/edit
+// Kalau script terikat pada Sheet, biarkan kosong.
+var SPREADSHEET_ID = '';
+
 // Baris pertama = header. Dipakai untuk mencocokkan urutan kolom.
 var HEADER = [
   'Tanggal',
@@ -83,7 +89,19 @@ function doGet() {
 }
 
 function getSheet() {
-  var spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  var spreadsheet = SPREADSHEET_ID
+    ? SpreadsheetApp.openById(SPREADSHEET_ID)
+    : SpreadsheetApp.getActiveSpreadsheet();
+
+  // getActiveSpreadsheet() returns null for a standalone script, which would
+  // otherwise fail with "Cannot read properties of null".
+  if (!spreadsheet) {
+    throw new Error(
+      'Script ini tidak terikat pada spreadsheet. Isi SPREADSHEET_ID di atas, ' +
+        'atau buat ulang script lewat Extensions → Apps Script dari dalam Sheet.'
+    );
+  }
+
   var sheet = spreadsheet.getSheetByName(SHEET_NAME);
   if (!sheet) {
     sheet = spreadsheet.insertSheet(SHEET_NAME);
