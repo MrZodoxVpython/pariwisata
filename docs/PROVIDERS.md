@@ -513,11 +513,28 @@ harus punya izin Places API; kalau tidak, balasannya `403` dan pesannya masuk
 |---|---|---|
 | TTL cache | 1 jam | Google melarang penyimpanan konten ulasan jangka panjang. |
 | Backoff setelah gagal | 10 menit | Key salah tidak boleh menghantam Google di setiap request. |
+| Backoff setelah kuota habis (`429`) | 1 jam | Kuota harian tidak akan pulih dalam 10 menit; retry hanya menghabiskan sisa jatah. |
 | Timeout | 8 detik | Cepat gagal, jangan menahan render halaman. |
 
-Cache hanya di memori proses. Di Vercel, tiap instance punya cache sendiri —
-jadi TTL efektif bisa lebih pendek dari 1 jam. Itu tidak masalah dan justru
-mengikuti kebijakan Google.
+Cache disimpan di tabel **`public.google_place_cache`**, bukan di memori proses.
+Alasannya: di Vercel setiap instance serverless punya memori sendiri, jadi cache
+per-proses berarti puluhan panggilan Place Details per jam dan kuota harian
+`GetPlaceRequest` habis. Dengan satu baris di Postgres, semua instance berbagi
+TTL yang sama.
+
+Saat Google tidak bisa dihubungi (termasuk `429`), pembacaan memakai baris cache
+terakhir meski sudah kedaluwarsa (`allowStale`). Rating lama lebih baik daripada
+beranda kosong; payload membawa `stale: true` supaya pemanggil tahu itu bukan
+bacaan baru.
+
+`clearCache()` **tidak menghapus** baris. Ia menggeser `fetched_at` ke epoch,
+sehingga pembacaan normal menganggapnya kedaluwarsa tapi jalur gagal masih bisa
+memakainya. Dengan begitu, tombol "Test Google" yang gagal karena kuota tidak
+mengosongkan rating di beranda.
+
+Cache hanya diinvalidasi kalau `google_api_key`, `google_mode`, `google_query`,
+atau `google_place_id` berubah. Menyimpan pengaturan lain (nomor telepon, teks
+pengumuman) tidak lagi memaksa panggilan Google baru.
 
 ### Fail soft
 
@@ -536,7 +553,8 @@ karakter) dan ditampilkan di panel admin, jadi tidak perlu baca log.
 | `Text Search 403` | Key tidak punya akses Places API (New), atau API belum diaktifkan. |
 | `Text Search 400` | `google_query` terlalu umum atau kosong. |
 | `No place found for "<query>"` | Nama bisnis tidak cocok. Isi `google_place_id` manual dan set mode `manual`. |
-| Rating tampil tapi ulasan kosong | Place ada, tapi tidak punya ulasan publik. Normal. |
+| `Place Details 429` / `RESOURCE_EXHAUSTED` | Kuota harian `GetPlaceRequest` habis. Rating tetap tampil dari cache sampai kuota pulih besok; backoff otomatis 1 jam. Naikkan kuota di Google Cloud → Places API (New) → Quotas. |
+| Rating tampil tapi ulasan kosong | Key tidak punya akses SKU **Enterprise + Atmosphere** (field `reviews`), atau place memang tanpa ulasan publik. Cek `reviews` di respons mentah; kalau `ABSENT` untuk semua tempat (mis. Eiffel Tower), itu masalah billing/tier project. |
 | Perubahan env tidak berefek | Key sudah tersimpan di DB dan DB menang. Ubah dari Admin → Site settings. |
 
 ---

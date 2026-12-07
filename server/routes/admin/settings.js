@@ -11,6 +11,9 @@ import {
 
 const router = Router();
 
+/** Settings that change what the Google Places lookup returns. */
+const GOOGLE_KEYS = ['google_api_key', 'google_mode', 'google_query', 'google_place_id'];
+
 const FIELDS = {
   name: 160,
   url: 300,
@@ -131,8 +134,16 @@ router.put(
       rows = result.rows;
     }
 
-    clearCache();
-    clearTripadvisorCache();
+    // Only drop the Google cache when the Google config actually changed.
+    // Invalidating on every settings save (phone number, announcement text, …)
+    // forces a fresh Places call on the next page view, which is what drained
+    // the daily quota in the first place.
+    if (GOOGLE_KEYS.some((key) => data[key] !== undefined)) {
+      await clearCache();
+    }
+    if (data.tripadvisor_api_key !== undefined || data.tripadvisor_location_id !== undefined) {
+      clearTripadvisorCache();
+    }
     await writeAudit(req, { action: 'update', entity: 'settings', entityId: 1, diff: Object.keys(data) });
     res.json({ success: true, settings: present(rows[0]) });
   })
@@ -187,7 +198,7 @@ router.post(
       [apiKey, placeId, query_]
     );
 
-    clearCache();
+    await clearCache();
     const data = await getGoogleReviews({ force: true });
     if (!data) {
       const { rows } = await query('select google_last_error from public.site_settings where id = 1');

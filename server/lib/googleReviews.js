@@ -2,15 +2,21 @@ import { query } from './db.js';
 
 const TTL_MS = 60 * 60 * 1000; // 1 hour — Google forbids long-term caching of review content
 const FAIL_BACKOFF_MS = 10 * 60 * 1000; // retry a failed lookup after 10 minutes
+// A 429 means the daily quota is gone. Retrying every 10 minutes only wastes the
+// remaining budget, so quota rejections back off for a full hour.
+const QUOTA_BACKOFF_MS = 60 * 60 * 1000;
 const FIELDS = 'id,displayName,rating,userRatingCount,googleMapsUri,reviews';
 
-let cache = { key: null, at: 0, data: null };
+/** True for the "you have used your daily allowance" answer from Google. */
+function isQuotaError(message) {
+  return /quota|RESOURCE_EXHAUSTED|\b429\b/i.test(String(message || ''));
+}
 
 /** Reads the Google config from site_settings, with env vars as a fallback. */
 export async function getConfig() {
   const { rows } = await query(
     `select google_api_key, google_mode, google_query, google_place_id,
-            google_resolved_at, google_last_error
+            google_resolved_at, google_last_error, google_last_attempt_at
        from public.site_settings where id = 1`
   );
   const row = rows[0] || {};
@@ -21,13 +27,20 @@ export async function getConfig() {
     placeId: (row.google_place_id || process.env.GOOGLE_PLACES_PLACE_ID || '').trim(),
     lastAttempt: row.google_resolved_at ? new Date(row.google_resolved_at).getTime() : 0,
     lastError: row.google_last_error || null,
+    // Falls back to google_resolved_at so existing deployments keep a sane
+    // backoff window until the new column is populated.
+    lastAttemptAt: row.google_last_attempt_at
+      ? new Date(row.google_last_attempt_at).getTime()
+      : row.google_resolved_at
+        ? new Date(row.google_resolved_at).getTime()
+        : 0,
   };
 }
 
 async function recordError(message) {
   await query(
     `update public.site_settings
-        set google_last_error = $1, google_resolved_at = now()
+        set google_last_error = $1, google_last_attempt_at = now()
       where id = 1`,
     [message ? message.slice(0, 300) : null]
   ).catch(() => {});
@@ -129,23 +142,90 @@ export async function getGoogleReviews({ force = false } = {}) {
   }
   if (!placeId) return null;
 
-  const cacheKey = `${placeId}:${config.apiKey.slice(-6)}`;
-  if (!force && cache.data && cache.key === cacheKey && Date.now() - cache.at < TTL_MS) {
-    return cache.data;
+  // A quota rejection is sticky: retrying sooner cannot succeed and only makes
+  // the next day start with less headroom.
+  if (!force && config.lastError) {
+    const window = isQuotaError(config.lastError) ? QUOTA_BACKOFF_MS : FAIL_BACKOFF_MS;
+    if (Date.now() - config.lastAttemptAt < window) {
+      // Serving a slightly old rating beats showing nothing while Google is
+      // refusing requests, so the backoff path accepts a stale row.
+      return readSharedCache(placeId, { allowStale: true });
+    }
+  }
+
+  if (!force) {
+    const cached = await readSharedCache(placeId);
+    if (cached) return cached;
   }
 
   try {
     const data = await fetchPlace(config.apiKey, placeId);
-    cache = { key: cacheKey, at: Date.now(), data };
-    await query('update public.site_settings set google_last_error = null where id = 1').catch(() => {});
+    await writeSharedCache(placeId, data);
     return data;
   } catch (error) {
     await recordError(error.message);
-    return cache.key === cacheKey ? cache.data : null;
+    // Prefer the last good payload over an empty homepage. A stale rating with
+    // its age attached beats no reviews at all.
+    return readSharedCache(placeId, { allowStale: true });
   }
 }
 
-/** Clears the in-memory cache so the next read hits Google immediately. */
-export function clearCache() {
-  cache = { key: null, at: 0, data: null };
+/**
+ * Reads the payload shared by every serverless instance. Returns null when the
+ * row is missing or older than TTL_MS, unless `allowStale` is set (used when
+ * Google is unreachable and a slightly old rating is better than none).
+ */
+async function readSharedCache(placeId, { allowStale = false } = {}) {
+  const { rows } = await query(
+    'select data, fetched_at from public.google_place_cache where place_id = $1',
+    [placeId]
+  ).catch(() => ({ rows: [] }));
+
+  const row = rows[0];
+  if (!row) return null;
+
+  const age = Date.now() - new Date(row.fetched_at).getTime();
+  if (!allowStale && age >= TTL_MS) return null;
+
+  const data = row.data || null;
+  if (!data) return null;
+  // Carry the age so callers can tell a live reading from a stale one.
+  return { ...data, cachedAt: row.fetched_at, stale: age >= TTL_MS };
+}
+
+async function writeSharedCache(placeId, data) {
+  // One row per place. Dropping other rows keeps the table from accumulating
+  // entries when the admin changes the configured Place ID.
+  await query(
+    `delete from public.google_place_cache where place_id <> $1`,
+    [placeId]
+  ).catch(() => {});
+  await query(
+    `insert into public.google_place_cache (place_id, data, fetched_at)
+     values ($1, $2::jsonb, now())
+     on conflict (place_id) do update
+        set data = excluded.data, fetched_at = now()`,
+    [placeId, JSON.stringify(data)]
+  ).catch(() => {});
+  await query(
+    'update public.site_settings set google_last_error = null, google_last_attempt_at = now() where id = 1'
+  ).catch(() => {});
+}
+
+/**
+ * Invalidates the cache so the next read goes to Google.
+ *
+ * The cache lives in Postgres, not in process memory, so dropping a local
+ * variable would only affect the instance that happens to serve the admin
+ * request. Instead the rows are aged out: a normal read treats them as expired,
+ * while the backoff/failure path can still serve them as a stale fallback.
+ *
+ * Deleting the rows outright would mean a failed admin test (quota exhausted,
+ * bad key) also blanks the rating on the homepage. Ageing them keeps the last
+ * good rating usable.
+ */
+export async function clearCache() {
+  await query(
+    `update public.google_place_cache set fetched_at = to_timestamp(0)`
+  ).catch(() => {});
 }
