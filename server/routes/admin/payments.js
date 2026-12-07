@@ -28,6 +28,9 @@ function serializePayment(row) {
     status: row.status,
     paymentUrl: row.payment_url,
     vaNumber: row.va_number,
+    // Raw QRIS payload. Not rendered as an image, but it is the only way to
+    // tell which issuer a sandbox QR belongs to (e.g. ID.CO.SHOPEE.WWW).
+    qrString: row.qr_string,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     expiresAt: row.expires_at,

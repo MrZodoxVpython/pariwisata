@@ -341,9 +341,37 @@ export default function Payments() {
             <p><strong>Order:</strong> {detail.payment.merchantOrderId}</p>
             <p><strong>Reference:</strong> {detail.payment.reference || '—'}</p>
             <p><strong>Amount:</strong> {formatMoney(detail.payment.amount)}</p>
+            <p><strong>Method:</strong> {detail.payment.paymentMethod === 'qris' ? 'QRIS' : 'ATM Bersama'}</p>
             <p><strong>Status:</strong> <StatusBadge status={detail.payment.status} /></p>
             <p><strong>Guest:</strong> {detail.payment.bookingName || '—'} · {detail.payment.bookingTour || '—'}</p>
             <p><strong>Booking status:</strong> {detail.payment.bookingStatus || '—'}</p>
+
+            {/* The VA number and the Duitku link are the only way to settle a
+                sandbox transaction by hand, so they must be visible here. */}
+            {detail.payment.vaNumber ? (
+              <p>
+                <strong>Virtual account:</strong>{' '}
+                <code className="admin-code">{detail.payment.vaNumber}</code>
+              </p>
+            ) : null}
+            {detail.payment.paymentUrl ? (
+              <p>
+                <strong>Duitku page:</strong>{' '}
+                <a href={detail.payment.paymentUrl} target="_blank" rel="noreferrer">
+                  open payment page
+                </a>
+              </p>
+            ) : null}
+            {detail.payment.qrString ? (
+              <p>
+                <strong>QRIS payload:</strong>{' '}
+                <code className="admin-code admin-clamp">{detail.payment.qrString}</code>
+              </p>
+            ) : null}
+            {detail.payment.expiresAt ? (
+              <p><strong>Expires:</strong> {new Date(detail.payment.expiresAt).toLocaleString('en-GB')}</p>
+            ) : null}
+
             <h3>Callback history</h3>
             <LogTable webhooks={detail.webhooks || []} loading={false} />
             <h3>Stored callback payload</h3>
