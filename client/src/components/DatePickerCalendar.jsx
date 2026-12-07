@@ -29,6 +29,12 @@ export default function DatePickerCalendar({ tourId, value, onChange, months = 2
   const [info, setInfo] = useState({});
   const [status, setStatus] = useState('idle');
   const fetched = useRef(new Set());
+  // Latest onChange, so the sync effect below does not re-run on every parent
+  // render (the parent passes a fresh inline callback each time).
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  });
 
   const visible = useMemo(
     () => Array.from({ length: months }, (_, index) => addMonths(cursor, index)),
@@ -40,9 +46,13 @@ export default function DatePickerCalendar({ tourId, value, onChange, months = 2
     const first = visible[0];
     const last = visible[visible.length - 1];
     const from = localISO(first) < today ? today : localISO(first);
-    const to = localISO(addDays(last, 31)) > maxDate ? maxDate : localISO(addDays(last, 31));
+    // End of the last visible month. `last` is a Date, so it must not be fed
+    // to addDays(), which expects an ISO string.
+    const monthEnd = localISO(new Date(last.getFullYear(), last.getMonth() + 1, 0));
+    const to = monthEnd > maxDate ? maxDate : monthEnd;
     if (to < from) return;
-    const key = `${from}:${to}`;
+    // Availability is per tour, so the cache key must include the tour id.
+    const key = `${tourId}:${from}:${to}`;
     if (fetched.current.has(key)) return;
     fetched.current.add(key);
 
@@ -63,9 +73,43 @@ export default function DatePickerCalendar({ tourId, value, onChange, months = 2
     }
   }, [tourId, visible, today, maxDate]);
 
+  // Switching canyon must drop the previous canyon's cached days, otherwise
+  // the calendar keeps showing the old availability.
+  useEffect(() => {
+    fetched.current = new Set();
+    setInfo({});
+  }, [tourId]);
+
   useEffect(() => {
     load();
   }, [load]);
+
+  // Follow the selected date when it is set from outside (booking prefill).
+  useEffect(() => {
+    if (!value) return;
+    const target = startOfMonth(parseISO(value));
+    setCursor((current) => {
+      const first = current;
+      const last = addMonths(current, months - 1);
+      return target < first || target > last ? target : current;
+    });
+  }, [value, months]);
+
+  // Push the selected day's availability up to the parent. Without this the
+  // parent only knows "spots left" after a click, so a prefilled date (or one
+  // the server just rejected) would keep `remaining` null and let a full day
+  // slip through validation. The signature guard keeps it to one call per
+  // date/remaining pair.
+  const reported = useRef('');
+  useEffect(() => {
+    if (!value) return;
+    const day = info[value];
+    if (!day) return;
+    const signature = `${value}:${day.remaining}`;
+    if (reported.current === signature) return;
+    reported.current = signature;
+    onChangeRef.current?.(value, day.remaining);
+  }, [value, info]);
 
   const canGoPrev = cursor > startOfMonth(new Date());
   const canGoNext = addMonths(cursor, months) <= parseISO(maxDate);
