@@ -200,7 +200,7 @@ Urutan pengujian yang lazim dipakai:
 | `server/routes/admin/notifications.js` | Cron dispatch (reminders + expiry + kirim) |
 | `client/src/admin/pages/Payments.jsx` | Halaman admin Payments & Callback log |
 | `server/db/migrations/013_payment_ops.sql` | `webhook_logs`, `payments.expires_at`, switch notif customer |
-| `vercel.json` | Jadwal cron 15 menit |
+| `vercel.json` | Cron harian `0 3 * * *` (batas Vercel Hobby); konfirmasi guest dikirim langsung dari callback |
 
 ---
 
