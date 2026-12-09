@@ -148,7 +148,7 @@ app.use('/api/payments', paymentRoutes);
 // catch-all below, which would otherwise answer it with HTML.
 app.get('/sitemap.xml', async (req, res, next) => {
   try {
-    const xml = await buildSitemap();
+    const xml = await buildSitemap(req);
     res.set('Content-Type', 'application/xml; charset=utf-8');
     res.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
     res.send(xml);

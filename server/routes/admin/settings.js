@@ -120,7 +120,7 @@ router.put(
       const insertData = {
         id: 1,
         name: 'Canyoning Bali',
-        url: 'https://canyoningbali.com/',
+        url: process.env.SITE_URL || '',
         ...data,
       };
       const columns = Object.keys(insertData);

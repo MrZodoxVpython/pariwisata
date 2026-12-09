@@ -1,14 +1,8 @@
 import { query, isDatabaseConfigured } from './db.js';
 
-// The canonical origin lives in the seed data as the business website. Keep a
-// small env override so a staging deploy can point at its own host without
-// leaking staging URLs into the production sitemap.
-const DEFAULT_ORIGIN = 'https://canyoningbali.com';
-
-// A localhost origin in a sitemap is worse than no override at all: crawlers
-// would index unreachable URLs. `server/.env` sets APP_BASE_URL to
-// http://localhost:3001 for payment callbacks, so it is ignored here unless it
-// is a real public host.
+// The canonical origin is resolved per request: an explicit env override wins,
+// otherwise the host the request arrived on is used. Hardcoding a domain here
+// would make every deploy publish a sitemap pointing at a site it does not own.
 function isPublicOrigin(value) {
   try {
     const url = new URL(value);
@@ -24,14 +18,30 @@ function isPublicOrigin(value) {
   }
 }
 
-export function siteOrigin() {
-  const candidates = [process.env.SITE_URL, process.env.APP_BASE_URL];
+export function siteOrigin(req) {
+  const candidates = [
+    process.env.SITE_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : '',
+    process.env.APP_BASE_URL,
+  ];
   for (const candidate of candidates) {
     if (candidate && isPublicOrigin(candidate)) {
       return String(candidate).replace(/\/+$/, '');
     }
   }
-  return DEFAULT_ORIGIN;
+
+  // Fall back to the host the request came in on. Vercel forwards the original
+  // host in x-forwarded-host; Express's req.get('host') covers local dev.
+  const host = (req && (req.get('x-forwarded-host') || req.get('host'))) || '';
+  if (host) {
+    const proto = (req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+    const origin = `${proto}://${host}`;
+    if (isPublicOrigin(origin)) return origin.replace(/\/+$/, '');
+  }
+
+  return '';
 }
 
 function urlEntry(loc, { lastmod, changefreq, priority } = {}) {
@@ -86,8 +96,8 @@ async function listArticles() {
   return rows;
 }
 
-export async function buildSitemap() {
-  const origin = siteOrigin();
+export async function buildSitemap(req) {
+  const origin = siteOrigin(req);
   const entries = STATIC_PATHS.map((page) =>
     urlEntry(`${origin}${page.path}`, {
       changefreq: page.changefreq,

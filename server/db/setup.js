@@ -73,7 +73,9 @@ async function seed() {
        values (1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        on conflict (id) do update set
          name = excluded.name,
-         url = excluded.url,
+         -- Keep a URL configured from the admin panel: the seed has no origin of
+         -- its own, and overwriting it with '' would blank the live site URL.
+         url = coalesce(nullif(excluded.url, ''), public.site_settings.url),
          phone = excluded.phone,
          phone_href = excluded.phone_href,
          email = excluded.email,

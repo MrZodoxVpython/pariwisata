@@ -77,7 +77,8 @@ Di-set di **Vercel → Project → Settings → Environment Variables**, lalu
 |---|---|
 | `POSTGRES_URL`, `SUPABASE_DB_URL`, `POSTGRES_PRISMA_URL`, `POSTGRES_URL_NON_POOLING` | Alternatif `DATABASE_URL`, dicoba berurutan. |
 | `POSTGRES_HOST` / `POSTGRES_PASSWORD` / `POSTGRES_USER` / `POSTGRES_DATABASE` / `POSTGRES_PORT` | Dirapikan jadi connection string kalau `DATABASE_URL` tidak ada. |
-| `SITE_URL`, `VERCEL_URL` | Fallback `APP_BASE_URL`. |
+| `SITE_URL` | Origin kanonik untuk `sitemap.xml` dan tag SEO di build client. Kosong ⇒ dipakai host request (server) / `VERCEL_PROJECT_PRODUCTION_URL` (client). |
+| `VERCEL_URL` | Fallback `APP_BASE_URL` untuk callback pembayaran. |
 | `DOKU_MODE` | `sandbox` (default) atau `production`. |
 | `DOKU_EXPIRY_MINUTES` | Default 60. Masa berlaku halaman checkout DOKU. |
 | `BITCOIN_ADDRESS` | Alamat BTC penerima. Kosong ⇒ invoice Bitcoin tidak dibuat. |

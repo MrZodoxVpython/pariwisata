@@ -1,6 +1,8 @@
 export const SITE = {
   name: 'Canyoning Bali',
-  url: 'https://canyoningbali.com/',
+  // Seeded placeholder only. The real origin is configured per deploy via
+  // SITE_URL (server) and VITE_SITE_URL / Vercel's own env (client build).
+  url: '',
   phone: '+62 813 3957 8001',
   email: 'info@canyoningbali.id',
   currency: 'IDR',

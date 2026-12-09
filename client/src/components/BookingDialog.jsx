@@ -8,6 +8,13 @@ import { addDays, formatMoney, localISO, tourImage } from '../lib/format';
 
 const MAX_PEOPLE = 50;
 
+// Calendar UIDs only need to be unique per event; using the deploying host keeps
+// them stable without hardcoding a domain the project may not own.
+function calendarHost() {
+  if (typeof window === 'undefined' || !window.location.hostname) return 'localhost';
+  return window.location.hostname;
+}
+
 function depositOf(total) {
   return Math.round((total * 0.25) / 1000) * 1000;
 }
@@ -236,7 +243,7 @@ export default function BookingDialog() {
       'VERSION:2.0',
       'PRODID:-//Canyoning Bali//Booking//EN',
       'BEGIN:VEVENT',
-      `UID:${Date.now()}@canyoningbali.com`,
+      `UID:${Date.now()}@${calendarHost()}`,
       `DTSTART;VALUE=DATE:${start}`,
       `SUMMARY:Canyoning Bali — ${tour?.name || 'Canyon day'}`,
       `DESCRIPTION:${summaryText().replace(/\n/g, '\\n')}`,
