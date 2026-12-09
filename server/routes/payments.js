@@ -9,6 +9,7 @@ import {
   checkTransaction,
   verifyNotification,
   isDokuConfigured,
+  isChannelInactiveError,
   dokuConfig,
   parseExpiredDate,
 } from '../lib/doku.js';
@@ -20,6 +21,7 @@ import {
   btcAmountFor,
   buildBitcoinUri,
 } from '../lib/bitcoin.js';
+import { paymentMethodAvailability } from '../lib/paymentMethods.js';
 
 const router = Router();
 
@@ -187,6 +189,25 @@ async function createBitcoinPayment({ booking, plan, amount }) {
 }
 
 /**
+ * GET /api/payments/methods — which methods the booking form may offer.
+ *
+ * The guest form used to hardcode QRIS / VA / card / Bitcoin, so a channel that
+ * DOKU had disabled was still offered and every attempt failed. Asking this
+ * endpoint lets the form hide a method that cannot succeed.
+ *
+ * Public and cheap (one small settings row), but it must not be cached: an
+ * admin flipping a switch should take effect on the next page load.
+ */
+router.get(
+  '/methods',
+  asyncHandler(async (req, res) => {
+    const availability = await paymentMethodAvailability();
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, ...availability });
+  })
+);
+
+/**
  * POST /api/payments — start a payment for an existing booking.
  * Body: { bookingId, method: "qris" | "atm_bersama" | "bitcoin", plan: "deposit" | "full" }
  */
@@ -201,6 +222,23 @@ router.post(
     if (!bookingId) throw httpError(400, 'Validation failed', [{ field: 'bookingId', message: 'Booking is required' }]);
     if (!ALLOWED_METHODS.includes(method)) {
       throw httpError(400, 'Validation failed', [{ field: 'method', message: 'Unsupported payment method' }]);
+    }
+
+    // Refuse a method the admin switched off (or one whose gateway is not
+    // configured) with the same 503 the gateway-disable path returns, so the
+    // client handles both cases with one branch. This also blocks a stale tab
+    // that still shows a method the site no longer offers.
+    const availability = await paymentMethodAvailability();
+    if (availability.methods[method] && !availability.methods[method].enabled) {
+      const reason = availability.methods[method].reason;
+      throw httpError(
+        503,
+        reason === 'gateway_not_configured'
+          ? 'Metode pembayaran ini belum dikonfigurasi. Silakan pilih metode lain.'
+          : 'Metode pembayaran ini sedang tidak tersedia. Silakan pilih metode lain.',
+        [{ field: 'method', message: 'Metode pembayaran ini sedang tidak tersedia.' }],
+        'PAYMENT_METHOD_UNAVAILABLE'
+      );
     }
     if (!ALLOWED_PLANS.includes(plan)) {
       throw httpError(400, 'Validation failed', [{ field: 'plan', message: 'Unsupported payment plan' }]);
@@ -264,6 +302,23 @@ router.post(
       // Validation/config errors thrown by createCheckout itself (400/503) must
       // keep their own status instead of becoming a gateway failure.
       if (error.status && error.status < 500) throw error;
+
+      // A channel that is disabled in the DOKU Back Office is not something the
+      // guest caused or can fix. Log the real reason and answer with a message
+      // that names the method and points at the alternatives, instead of
+      // leaking "DOKU HTTP 400: PAYMENT CHANNEL IS INACTIVE" into the UI.
+      if (isChannelInactiveError(error)) {
+        console.error(
+          `DOKU channel inactive for method "${method}": ${error.message}`
+        );
+        throw httpError(
+          503,
+          'Metode pembayaran ini sedang tidak tersedia. Silakan pilih metode lain.',
+          [{ field: 'method', message: 'Metode pembayaran ini sedang tidak tersedia.' }],
+          'PAYMENT_METHOD_UNAVAILABLE'
+        );
+      }
+
       // The client already built a message containing DOKU's HTTP status and
       // whatever detail the response carried (error_messages, message, or a
       // snippet of a non-JSON body). Reuse it instead of re-deriving the

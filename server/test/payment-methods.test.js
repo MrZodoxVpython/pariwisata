@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+// These tests never reach the database: paymentMethodAvailability() reads
+// site_settings, and the lookup is written to fail soft (defaults = enabled).
+// Pointing DATABASE_URL at an unroutable host makes that path explicit.
+process.env.DATABASE_URL = 'postgresql://test:test@127.0.0.1:1/test';
+
+const { isChannelInactiveError } = await import('../lib/doku.js');
+const { paymentMethodAvailability } = await import('../lib/paymentMethods.js');
+
+test('isChannelInactiveError matches the DOKU 400 channel refusal', () => {
+  const error = new Error('DOKU HTTP 400: PAYMENT CHANNEL IS INACTIVE');
+  error.doku = { message: 'PAYMENT CHANNEL IS INACTIVE' };
+  assert.equal(isChannelInactiveError(error), true);
+});
+
+test('isChannelInactiveError matches error_messages arrays', () => {
+  const error = new Error('DOKU HTTP 400');
+  error.doku = { error_messages: ['PAYMENT CHANNEL IS INACTIVE'] };
+  assert.equal(isChannelInactiveError(error), true);
+});
+
+test('isChannelInactiveError ignores unrelated gateway failures', () => {
+  assert.equal(isChannelInactiveError(new Error('DOKU HTTP 502: Bad Gateway')), false);
+  assert.equal(isChannelInactiveError(new Error('invalid_client_id')), false);
+  assert.equal(isChannelInactiveError(null), false);
+});
+
+test('every DOKU method is disabled when the gateway is not configured', async () => {
+  delete process.env.DOKU_CLIENT_ID;
+  delete process.env.DOKU_SECRET_KEY;
+  const { methods, gatewayConfigured } = await paymentMethodAvailability();
+  assert.equal(gatewayConfigured, false);
+  for (const method of ['qris', 'atm_bersama', 'card']) {
+    assert.equal(methods[method].enabled, false);
+    assert.equal(methods[method].reason, 'gateway_not_configured');
+  }
+});
+
+test('Bitcoin is disabled while no wallet address is set', async () => {
+  delete process.env.BITCOIN_ADDRESS;
+  const { methods } = await paymentMethodAvailability();
+  assert.equal(methods.bitcoin.enabled, false);
+  assert.equal(methods.bitcoin.reason, 'gateway_not_configured');
+});
+
+test('a configured gateway leaves DOKU methods enabled by default', async () => {
+  process.env.DOKU_CLIENT_ID = 'MCH-0001-12345678901234';
+  process.env.DOKU_SECRET_KEY = 'test-secret';
+  try {
+    const { methods, gatewayConfigured } = await paymentMethodAvailability();
+    assert.equal(gatewayConfigured, true);
+    for (const method of ['qris', 'atm_bersama', 'card']) {
+      assert.equal(methods[method].enabled, true);
+      assert.equal(methods[method].reason, null);
+    }
+  } finally {
+    delete process.env.DOKU_CLIENT_ID;
+    delete process.env.DOKU_SECRET_KEY;
+  }
+});

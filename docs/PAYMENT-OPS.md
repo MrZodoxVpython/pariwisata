@@ -124,6 +124,44 @@ mengonfirmasi sendiri.
 
 > Alur lengkap, kurs, dan troubleshooting: [`PROVIDERS.md` §5b](PROVIDERS.md#5b-bitcoin--settlement-manual).
 
+### 2.7 Channel DOKU mati: pesan jelas + metode yang mati tidak ditawarkan
+
+Gejala yang memicu ini: guest memilih QRIS atau kartu, lalu melihat teks mentah
+`DOKU HTTP 400: PAYMENT CHANNEL IS INACTIVE` di form booking. Itu balasan
+**setelah** signature diterima, artinya kredensial benar dan masalahnya ada di
+aktivasi channel pada akun merchant — bukan bug payload. Guest tidak bisa
+memperbaikinya, jadi dua hal diubah:
+
+1. **Error dipetakan.** `server/routes/payments.js` mengenali
+   `PAYMENT CHANNEL IS INACTIVE` (lewat `isChannelInactiveError()` di
+   `server/lib/doku.js`) dan membalas
+   `503 { code: "PAYMENT_METHOD_UNAVAILABLE", error: "Metode pembayaran ini sedang tidak tersedia…" }`.
+   Teks asli DOKU tetap masuk log server. `httpError()` sekarang menerima `code`,
+   dan global error handler meneruskan `code` + `details` untuk error yang
+   sengaja dibuka (`expose`), sehingga detail tetap sampai ke klien walau 5xx.
+2. **Metode mati disembunyikan.** Migrasi `021_payment_method_toggles.sql`
+   menambah `pay_qris_enabled`, `pay_va_enabled`, `pay_card_enabled` di
+   `site_settings`, dapat diubah dari **Site settings → Payment methods**.
+   `GET /api/payments/methods` menggabungkan saklar itu dengan status
+   konfigurasi gateway, dan `BookingDialog.jsx` hanya merender metode yang
+   `enabled`. `POST /api/payments` memeriksa daftar yang sama, jadi tab lama
+   yang masih menampilkan metode nonaktif ikut ditolak dengan `503` yang sama.
+
+| Kolom / field | Peran |
+|---|---|
+| `site_settings.pay_qris_enabled` | Tampilkan QRIS |
+| `site_settings.pay_va_enabled` | Tampilkan Bank Transfer (Virtual Account) |
+| `site_settings.pay_card_enabled` | Tampilkan Visa / Credit Card |
+| `GET /api/payments/methods` | `{ methods: { qris: { enabled, reason } … } }`, `no-store` |
+
+`reason` = `gateway_not_configured` (kredensial / `BITCOIN_ADDRESS` kosong) atau
+`disabled_by_admin`. Bitcoin tidak punya saklar: ia hilang sendiri selama
+`BITCOIN_ADDRESS` kosong.
+
+> Ini mitigasi, bukan perbaikan akar masalah. Channel tetap harus diaktifkan di
+> DOKU Back Office; saklar hanya menghentikan guest melihat kegagalan yang tidak
+> bisa mereka hindari.
+
 ---
 
 ## 3. Cara verifikasi
@@ -230,7 +268,8 @@ Urutan pengujian yang lazim dipakai:
 
 | File | Peran |
 |---|---|
-| `server/lib/doku.js` | `createCheckout`, `checkTransaction`, `verifyNotification`, `digest`/`signature`, daftar channel Virtual Account |
+| `server/lib/doku.js` | `createCheckout`, `checkTransaction`, `verifyNotification`, `digest`/`signature`, daftar channel Virtual Account, `isChannelInactiveError` |
+| `server/lib/paymentMethods.js` | `paymentMethodAvailability()` — gabungan saklar admin + status konfigurasi gateway |
 | `server/scripts/probe-doku.mjs` | Probe kredensial lokal: memastikan Client-Id + Secret Key valid dan cocok dengan `DOKU_MODE` |
 | `GET /api/admin/payments/doku-probe` | Probe yang sama untuk deployment aktif (read-only, aman di produksi) |
 | `server/routes/payments.js` | Buat payment, callback + `logWebhook`, status polling, hook export Sheet |
@@ -242,6 +281,7 @@ Urutan pengujian yang lazim dipakai:
 | `server/db/migrations/013_payment_ops.sql` | `webhook_logs`, `payments.expires_at`, switch notif customer |
 | `server/db/migrations/014_sheet_exports.sql` | Tabel antrian `sheet_exports` |
 | `server/db/migrations/020_doku_payments.sql` | `payments.provider`, `doku_token_id`, `card_masked`, `doku_channel` |
+| `server/db/migrations/021_payment_method_toggles.sql` | Saklar metode pembayaran di `site_settings` |
 | `docs/google-apps-script/Code.gs` | Skrip Apps Script siap tempel (penerima baris Sheet) |
 | `vercel.json` | Cron harian `0 3 * * *` (batas Vercel Hobby); konfirmasi guest dikirim langsung dari callback |
 

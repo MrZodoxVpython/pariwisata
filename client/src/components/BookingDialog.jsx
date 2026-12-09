@@ -8,6 +8,41 @@ import { addDays, formatMoney, localISO, tourImage } from '../lib/format';
 
 const MAX_PEOPLE = 50;
 
+// One entry per payment option: `value` is the form's internal name, while
+// `apiMethod` is the name the server and `GET /api/payments/methods` use.
+const METHOD_OPTIONS = [
+  {
+    value: 'qris',
+    apiMethod: 'qris',
+    label: 'QRIS',
+    icon: 'qr',
+    blurb: 'You will be redirected to the secure DOKU page to scan a QRIS code with any bank or e-wallet app.',
+  },
+  {
+    value: 'bank',
+    apiMethod: 'atm_bersama',
+    label: 'Bank Transfer (Virtual Account)',
+    icon: 'bank',
+    blurb: 'You will be redirected to the secure DOKU page to get a virtual account number for one of the supported banks.',
+  },
+  {
+    value: 'card',
+    apiMethod: 'card',
+    label: 'Visa / Credit Card',
+    icon: 'card',
+    blurb: 'You will be redirected to the secure DOKU page to pay with Visa, Mastercard or another credit card.',
+  },
+  {
+    value: 'bitcoin',
+    apiMethod: 'bitcoin',
+    label: 'Bitcoin',
+    icon: 'bitcoin',
+    blurb: 'You will receive a Bitcoin invoice with an address and the exact BTC amount. Send the transfer, then confirm it on the next page.',
+  },
+];
+
+const METHOD_BY_VALUE = Object.fromEntries(METHOD_OPTIONS.map((option) => [option.value, option]));
+
 // Calendar UIDs only need to be unique per event; using the deploying host keeps
 // them stable without hardcoding a domain the project may not own.
 function calendarHost() {
@@ -45,6 +80,9 @@ export default function BookingDialog() {
   const [policy, setPolicy] = useState(false);
   const [payPlan, setPayPlan] = useState('deposit');
   const [payMethod, setPayMethod] = useState('qris');
+  // Methods the server says can succeed right now. Starts null ("unknown") so
+  // the form can render its previous default until the small lookup answers.
+  const [methods, setMethods] = useState(null);
   const [errors, setErrors] = useState({});
   const [processing, setProcessing] = useState(false);
   const [bookingRef, setBookingRef] = useState('');
@@ -88,11 +126,49 @@ export default function BookingDialog() {
 
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
+  // Ask which methods are actually usable (gateway configured, channel not
+  // disabled by an admin). A failure is non-fatal: keep the previous default
+  // and let the server-side guard catch a bad choice at submit time.
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    api
+      .getPaymentMethods()
+      .then((payload) => {
+        if (!cancelled) setMethods(payload?.methods || null);
+      })
+      .catch(() => {
+        if (!cancelled) setMethods(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
   // Keep the guest count within the selected canyon's daily capacity. An empty
   // value means "not chosen yet", so leave it empty instead of forcing a 1.
   useEffect(() => {
     setPeople((current) => (current === '' ? current : Math.min(Math.max(1, current), maxPeople)));
   }, [maxPeople]);
+
+  // Until the lookup answers, show all four (the old behaviour). Afterwards,
+  // show only the methods that can actually succeed.
+  const visibleMethods = useMemo(
+    () =>
+      methods
+        ? METHOD_OPTIONS.filter((option) => methods[option.apiMethod]?.enabled)
+        : METHOD_OPTIONS,
+    [methods]
+  );
+
+  // Keep the selection valid: if the chosen method is hidden (or nothing is
+  // chosen yet), fall back to the first method still on offer.
+  useEffect(() => {
+    if (visibleMethods.length === 0) return;
+    if (!visibleMethods.some((option) => option.value === payMethod)) {
+      setPayMethod(visibleMethods[0].value);
+    }
+  }, [visibleMethods, payMethod]);
 
   const totals = useMemo(() => {
     const price = Number(tour?.price) || 0;
@@ -128,7 +204,11 @@ export default function BookingDialog() {
       if (!consent) return fail('consent', 'Please accept the terms and privacy policy.');
     }
     if (target === 3) {
-      if (!['qris', 'bank', 'card', 'bitcoin'].includes(payMethod)) return fail('payMethod', 'Choose a payment method.');
+      // The chosen method must still be one the server offers — a channel can
+      // be switched off while this dialog is open.
+      if (!METHOD_BY_VALUE[payMethod] || (methods && !visibleMethods.some((option) => option.value === payMethod))) {
+        return fail('payMethod', 'Choose an available payment method.');
+      }
       if (!policy) return fail('policy', 'Please accept the cancellation policy.');
     }
     return true;
@@ -182,7 +262,7 @@ export default function BookingDialog() {
       // QRIS, bank transfer and card go through DOKU Checkout: create the
       // transaction server-side, then send the guest to DOKU's payment page.
       if (payMethod === 'qris' || payMethod === 'bank' || payMethod === 'card') {
-        const method = payMethod === 'qris' ? 'qris' : payMethod === 'card' ? 'card' : 'atm_bersama';
+        const method = METHOD_BY_VALUE[payMethod].apiMethod;
         const payment = await api.createPayment({
           bookingId,
           method,
@@ -224,6 +304,17 @@ export default function BookingDialog() {
       setStep(4);
       notify('Booking request sent.');
     } catch (err) {
+      // The chosen method turned out to be unusable (DOKU channel inactive, or
+      // an admin switched it off after this form loaded). Refresh the list so
+      // the guest sees the remaining options, and stay on the payment step.
+      if (err.code === 'PAYMENT_METHOD_UNAVAILABLE') {
+        setSubmitError(err.message || 'That payment method is unavailable right now.');
+        api
+          .getPaymentMethods()
+          .then((payload) => setMethods(payload?.methods || null))
+          .catch(() => {});
+        return;
+      }
       const detail = err.details?.[0];
       setSubmitError(detail?.message || err.message || 'Could not send your booking request.');
       if (detail?.field === 'date' && Number.isInteger(detail.remaining)) {
@@ -269,7 +360,7 @@ export default function BookingDialog() {
         <div className="dialog-head">
           <span className="kicker">Book your adventure</span>
           <h2 id="bookingTitle">Check availability</h2>
-          <p>QRIS, Bank Transfer, Visa / Credit Card or Bitcoin. Complete your booking in three steps.</p>
+          <p>Choose your canyon, pick a date, then pay securely online. Complete your booking in three steps.</p>
         </div>
         <ol className="stepper" aria-label="Booking steps">
           <li className={step === 1 ? 'active' : step > 1 ? 'done' : ''}><span>{step > 1 ? '✓' : '1'}</span> Trip</li>
@@ -418,42 +509,35 @@ export default function BookingDialog() {
                 <span className="hint">Charged in IDR</span>
               </div>
               <div className="pay-methods" role="radiogroup" aria-label="Payment method">
-                <label className={`pay-option pay-option-method${payMethod === 'qris' ? ' selected' : ''}`}>
-                  <input type="radio" name="payMethod" value="qris" checked={payMethod === 'qris'} onChange={() => setPayMethod('qris')} />
-                  <span className="pay-radio" aria-hidden="true" />
-                  <Icon name="qr" className="icon pay-icon" />
-                  <b>QRIS</b>
-                </label>
-                <label className={`pay-option pay-option-method${payMethod === 'bank' ? ' selected' : ''}`}>
-                  <input type="radio" name="payMethod" value="bank" checked={payMethod === 'bank'} onChange={() => setPayMethod('bank')} />
-                  <span className="pay-radio" aria-hidden="true" />
-                  <Icon name="bank" className="icon pay-icon" />
-                  <b>Bank Transfer (Virtual Account)</b>
-                </label>
-                <label className={`pay-option pay-option-method${payMethod === 'card' ? ' selected' : ''}`}>
-                  <input type="radio" name="payMethod" value="card" checked={payMethod === 'card'} onChange={() => setPayMethod('card')} />
-                  <span className="pay-radio" aria-hidden="true" />
-                  <Icon name="card" className="icon pay-icon" />
-                  <b>Visa / Credit Card</b>
-                </label>
-                <label className={`pay-option pay-option-method${payMethod === 'bitcoin' ? ' selected' : ''}`}>
-                  <input type="radio" name="payMethod" value="bitcoin" checked={payMethod === 'bitcoin'} onChange={() => setPayMethod('bitcoin')} />
-                  <span className="pay-radio" aria-hidden="true" />
-                  <Icon name="bitcoin" className="icon pay-icon" />
-                  <b>Bitcoin</b>
-                </label>
+                {visibleMethods.map((option) => (
+                  <label
+                    key={option.value}
+                    className={`pay-option pay-option-method${payMethod === option.value ? ' selected' : ''}`}
+                  >
+                    <input
+                      type="radio"
+                      name="payMethod"
+                      value={option.value}
+                      checked={payMethod === option.value}
+                      onChange={() => setPayMethod(option.value)}
+                    />
+                    <span className="pay-radio" aria-hidden="true" />
+                    <Icon name={option.icon} className="icon pay-icon" />
+                    <b>{option.label}</b>
+                  </label>
+                ))}
               </div>
+              {visibleMethods.length === 0 ? (
+                <p className="error" style={{ display: 'block' }}>
+                  No online payment method is available right now. Please message the team and we
+                  will arrange payment directly.
+                </p>
+              ) : null}
               {errorFor('payMethod')}
 
               <div className="pay-panel">
                 <p className="hint" style={{ marginTop: 4 }}>
-                  {payMethod === 'qris'
-                    ? 'You will be redirected to the secure DOKU page to scan a QRIS code with any bank or e-wallet app.'
-                    : payMethod === 'bitcoin'
-                      ? 'You will receive a Bitcoin invoice with an address and the exact BTC amount. Send the transfer, then confirm it on the next page.'
-                      : payMethod === 'card'
-                        ? 'You will be redirected to the secure DOKU page to pay with Visa, Mastercard or another credit card.'
-                        : 'You will be redirected to the secure DOKU page to get a virtual account number for one of the supported banks.'}
+                  {METHOD_BY_VALUE[payMethod]?.blurb || ''}
                 </p>
               </div>
 
@@ -479,7 +563,7 @@ export default function BookingDialog() {
             {submitError && <p className="error" style={{ display: 'block', marginTop: 10 }}>{submitError}</p>}
             <div className="dialog-actions">
               <button className="btn btn-ghost" type="button" onClick={() => goStep(2)} disabled={processing}>Back</button>
-              <button className={`btn btn-primary${processing ? ' processing' : ''}`} type="submit" disabled={processing}>
+              <button className={`btn btn-primary${processing ? ' processing' : ''}`} type="submit" disabled={processing || visibleMethods.length === 0}>
                 {processing ? 'Processing payment...' : `Pay ${payPlan === 'deposit' ? 'deposit' : 'in full'}`}
               </button>
             </div>

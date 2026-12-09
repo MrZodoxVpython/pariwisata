@@ -213,7 +213,12 @@ app.use((err, req, res, next) => {
 
   res.status(status).json({
     error: message,
-    ...(status < 500 && err.details ? { details: err.details } : {}),
+    // A stable tag the client can branch on (e.g. CHANNEL_INACTIVE) without
+    // parsing the message text.
+    ...(err.code ? { code: err.code } : {}),
+    // Deliberate errors built with httpError() carry safe details even when the
+    // status is 5xx, which is how a disabled payment channel reaches the guest.
+    ...((status < 500 || err.expose) && err.details ? { details: err.details } : {}),
   });
 });
 

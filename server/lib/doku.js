@@ -95,6 +95,25 @@ export function paymentConfigSummary() {
   };
 }
 
+/**
+ * True when DOKU refused the request because the channel is not enabled for
+ * this merchant.
+ *
+ * The signature was already accepted, so this is an account configuration
+ * problem (the channel is inactive in the DOKU Back Office), not a bug in the
+ * request. The guest cannot fix it, so the route turns it into a friendly
+ * "pick another method" message instead of leaking DOKU's wording.
+ */
+export function isChannelInactiveError(error) {
+  const candidates = [
+    error?.message,
+    error?.doku?.message,
+    error?.doku?.error?.message,
+    ...(Array.isArray(error?.doku?.error_messages) ? error.doku.error_messages : []),
+  ];
+  return candidates.some((text) => /channel\s+is\s+inactive/i.test(String(text || '')));
+}
+
 /** DOKU payment method types for one of our public method names. */
 export function paymentMethodTypesFor(method) {
   if (method === PAYMENT_METHODS.qris) return ['QRIS'];

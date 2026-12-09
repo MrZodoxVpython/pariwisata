@@ -158,6 +158,7 @@ tengah request, bukan saat boot.
 | `018` | Index performa |
 | `019` | `rate_limit_buckets` untuk rate limit lintas instance |
 | `020` | `payments.provider`, `doku_token_id`, `card_masked`, `doku_channel` |
+| `021` | Saklar metode pembayaran: `pay_qris_enabled`, `pay_va_enabled`, `pay_card_enabled` |
 
 ### Akun admin pertama
 
@@ -307,6 +308,39 @@ dan Credit Card sekaligus.
 Nama internal `atm_bersama` dipertahankan supaya baris `payments` lama tetap
 bermakna; yang berubah hanya provider di belakangnya (Virtual Account DOKU).
 
+### Metode mana yang benar-benar ditawarkan
+
+"Ada di kode" tidak sama dengan "aktif di akun DOKU". Karena itu form booking
+tidak lagi menghardcode keempat metode: ia bertanya dulu ke
+`GET /api/payments/methods` (publik, `Cache-Control: no-store`).
+
+```json
+{
+  "success": true,
+  "gateway": "doku",
+  "gatewayConfigured": true,
+  "methods": {
+    "qris":        { "enabled": true,  "reason": null },
+    "atm_bersama": { "enabled": true,  "reason": null },
+    "card":        { "enabled": false, "reason": "disabled_by_admin" },
+    "bitcoin":     { "enabled": false, "reason": "gateway_not_configured" }
+  }
+}
+```
+
+`reason` hanya dua nilai:
+
+| `reason` | Arti |
+|---|---|
+| `gateway_not_configured` | Kredensial DOKU kosong, atau `BITCOIN_ADDRESS` belum diisi |
+| `disabled_by_admin` | Saklar di **Site settings → Payment methods** dimatikan |
+
+Saklar itu disimpan di `site_settings` (migrasi `021`), jadi admin bisa berhenti
+menawarkan channel yang mati tanpa deploy. `POST /api/payments` memeriksa
+daftar yang sama, sehingga tab lama yang masih menampilkan metode nonaktif
+ditolak dengan `503` + `code: "PAYMENT_METHOD_UNAVAILABLE"` — bukan error mentah
+dari DOKU.
+
 ### Tanda tangan (HMAC-SHA256, base64)
 
 ```
@@ -396,7 +430,9 @@ bergantung pada pengaturan dashboard, setiap checkout mengirim
 | Gejala | Arti |
 |---|---|
 | `503 Payment gateway is not configured yet.` | `DOKU_CLIENT_ID` atau `DOKU_SECRET_KEY` kosong di deployment aktif. |
-| `502 DOKU rejected the payment request` | Client-Id dan Secret Key tidak sepasang, beda environment, atau channel tidak aktif. Pesan menyertakan `error_messages` dari DOKU. |
+| `502 DOKU rejected the payment request` | Client-Id dan Secret Key tidak sepasang, beda environment, atau payload ditolak. Pesan menyertakan `error_messages` dari DOKU. |
+| `503 PAYMENT_METHOD_UNAVAILABLE` (`code` di body) | Channel itu tidak aktif di akun DOKU, atau dimatikan admin di **Site settings → Payment methods**. Guest diminta memilih metode lain; teks asli DOKU ada di log server. |
+| Metode tertentu hilang dari form booking | `GET /api/payments/methods` melaporkan `enabled: false`. Cek `reason`: `disabled_by_admin` ⇒ nyalakan saklarnya; `gateway_not_configured` ⇒ env kredensial (atau `BITCOIN_ADDRESS`) kosong. |
 | Payment tetap `pending` setelah dibayar | Notifikasi tidak sampai. Cek `APP_BASE_URL`, lalu tekan **Recheck** di admin. |
 | `400 Bad Signature` di `webhook_logs` | Secret Key di server ≠ yang dipakai DOKU, atau `Request-Target` tidak cocok dengan path endpoint. |
 | `500` pada setiap `POST /api/payments`, `/api/health` tetap `ok` | Migrasi `020_doku_payments.sql` belum jalan. Cek `payments.schema.ready`; `false` ⇒ `npm run db:migrate`. |

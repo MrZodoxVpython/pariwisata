@@ -367,6 +367,28 @@ export default function Settings() {
           </label>
         </section>
 
+        <section className="admin-panel">
+          <h2>Payment methods</h2>
+          <p className="admin-muted">
+            Turn a method off to stop offering it on the booking form. Use this when DOKU reports
+            that a channel is inactive on your merchant account — every attempt with that channel
+            would otherwise fail for the guest. Bitcoin also disappears on its own while no
+            BITCOIN_ADDRESS is set in the server environment.
+          </p>
+          <label className="admin-check">
+            <input type="checkbox" checked={form.pay_qris_enabled !== false} onChange={(event) => set('pay_qris_enabled', event.target.checked)} />
+            Offer QRIS
+          </label>
+          <label className="admin-check">
+            <input type="checkbox" checked={form.pay_va_enabled !== false} onChange={(event) => set('pay_va_enabled', event.target.checked)} />
+            Offer Bank Transfer (Virtual Account)
+          </label>
+          <label className="admin-check">
+            <input type="checkbox" checked={form.pay_card_enabled !== false} onChange={(event) => set('pay_card_enabled', event.target.checked)} />
+            Offer Visa / Credit Card
+          </label>
+        </section>
+
         <div className="admin-sticky-actions">
           <button type="submit" className="admin-btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button>
         </div>

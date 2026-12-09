@@ -75,6 +75,11 @@ router.put(
     if (req.body.notify_customer_whatsapp !== undefined) {
       data.notify_customer_whatsapp = asBool(req.body.notify_customer_whatsapp, true);
     }
+    // Payment method switches (migration 021). A missing value keeps the column
+    // untouched, so an older client cannot silently turn a channel back on.
+    for (const key of ['pay_qris_enabled', 'pay_va_enabled', 'pay_card_enabled']) {
+      if (req.body[key] !== undefined) data[key] = asBool(req.body[key], true);
+    }
     if (req.body.google_mode !== undefined) {
       const mode = asText(req.body.google_mode, 10);
       data.google_mode = ['auto', 'manual', 'off'].includes(mode) ? mode : 'auto';

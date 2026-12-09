@@ -4,10 +4,13 @@ export const asyncHandler = (fn) => (req, res, next) => {
   Promise.resolve(fn(req, res, next)).catch(next);
 };
 
-export function httpError(status, message, details) {
+export function httpError(status, message, details, code) {
   const error = new Error(message);
   error.status = status;
   error.details = details;
+  // A stable, machine-readable tag the client can branch on without parsing
+  // the human-readable message (e.g. CHANNEL_INACTIVE).
+  if (code) error.code = code;
   // Marks the message as deliberate and safe to show to the client, even for
   // 5xx. Without it the global handler replaces every 5xx body with a generic
   // string, which hid actionable gateway errors such as DOKU's rejection text.

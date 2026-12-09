@@ -16,6 +16,9 @@ async function request(path, options = {}) {
     const error = new Error(payload?.error || `Request failed (${response.status})`);
     error.status = response.status;
     error.details = payload?.details || [];
+    // Stable tag from the server (e.g. PAYMENT_METHOD_UNAVAILABLE) so callers
+    // can react without matching on the message text.
+    error.code = payload?.code || null;
     throw error;
   }
 
@@ -35,6 +38,9 @@ export const api = {
     request('/bookings', { method: 'POST', body: JSON.stringify(data) }),
   createPayment: (data) =>
     request('/payments', { method: 'POST', body: JSON.stringify(data) }),
+  // Which methods the booking form may offer. Hides channels DOKU disabled or
+  // an admin switched off, plus Bitcoin when no wallet address is configured.
+  getPaymentMethods: () => request('/payments/methods'),
   getPaymentStatus: (orderId) =>
     request(`/payments/status/${encodeURIComponent(orderId)}`),
   submitBitcoinTxid: (data) =>
