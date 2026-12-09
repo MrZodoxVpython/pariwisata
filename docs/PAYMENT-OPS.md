@@ -137,8 +137,22 @@ node --check routes/payments.js && node --check routes/admin/payments.js
 node scripts/probe-doku.mjs   # opsional: cek kredensial DOKU + environment
 ```
 
+Untuk deployment yang sedang jalan (tanpa akses shell), panggil endpoint admin
+yang read-only — ia menandatangani `GET /orders/v1/status/<synthetic>` dan tidak
+membuat order:
+
+```bash
+curl -s -H "Authorization: Bearer <admin-jwt>" \
+  https://<domain>/api/admin/payments/doku-probe | jq .probe
+```
+
+`status: 404` berarti kredensial diterima; `invalid_signature` berarti Client-Id
+dikenal tetapi Secret Key tidak cocok; `invalid_client_id` berarti Client-Id
+tidak terdaftar di environment itu.
+
 Lalu di admin panel: **Payments** harus muncul, dan tab **Callback log** terisi setelah
-ada callback.
+ada callback. `/api/health` → `payments.schema.ready` harus `true`; kalau `false`,
+migrasi `020_doku_payments.sql` belum jalan dan setiap pembayaran akan 500.
 
 ### 3.2 Simulasi callback bertanda tangan (paling andal)
 
@@ -217,7 +231,8 @@ Urutan pengujian yang lazim dipakai:
 | File | Peran |
 |---|---|
 | `server/lib/doku.js` | `createCheckout`, `checkTransaction`, `verifyNotification`, `digest`/`signature`, daftar channel Virtual Account |
-| `server/scripts/probe-doku.mjs` | Probe kredensial: memastikan Client-Id + Secret Key valid dan cocok dengan `DOKU_MODE` |
+| `server/scripts/probe-doku.mjs` | Probe kredensial lokal: memastikan Client-Id + Secret Key valid dan cocok dengan `DOKU_MODE` |
+| `GET /api/admin/payments/doku-probe` | Probe yang sama untuk deployment aktif (read-only, aman di produksi) |
 | `server/routes/payments.js` | Buat payment, callback + `logWebhook`, status polling, hook export Sheet |
 | `server/lib/notifications.js` | Template, `dispatchQueued`, `queueReminders`, `expireStalePayments` |
 | `server/lib/sheets.js` | `enqueueSheetExport`, `dispatchSheetExports`, `buildSheetRow` |
