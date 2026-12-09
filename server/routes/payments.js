@@ -258,11 +258,14 @@ router.post(
         notificationUrl: `${baseUrl()}/api/payments/callback`,
       });
     } catch (error) {
-      // DOKU returns a list of error_messages; surface them so a misconfigured
-      // channel or credential is actionable instead of a bare 502.
-      const detail = error.doku?.error_messages || error.doku?.message;
-      const suffix = Array.isArray(detail) ? ` ${detail.join('; ')}` : detail ? ` ${detail}` : '';
-      throw httpError(502, `DOKU rejected the payment request.${suffix}`);
+      // Validation/config errors thrown by createCheckout itself (400/503) must
+      // keep their own status instead of becoming a gateway failure.
+      if (error.status && error.status < 500) throw error;
+      // The client already built a message containing DOKU's HTTP status and
+      // whatever detail the response carried (error_messages, message, or a
+      // snippet of a non-JSON body). Reuse it instead of re-deriving the
+      // detail from error.doku, which drops everything but two known keys.
+      throw httpError(502, `DOKU rejected the payment request. ${error.message}`);
     }
 
     const expiresAt = parseExpiredDate(checkout.expiredDate);
