@@ -103,6 +103,26 @@ export function paymentMethodTypesFor(method) {
   return null;
 }
 
+/**
+ * DOKU only accepts a narrow ASCII set in request fields: a-z A-Z 0-9 and
+ * `. - / + , = _ : ' @ % ( )` plus space. Anything else (em dash, curly quote,
+ * emoji, accented letters, newline) is rejected with
+ * "Invalid character, allowed only a-z A-Z 0-9 ...". Booking titles are free
+ * text, so normalise them before they reach a request.
+ */
+const DOKU_ALLOWED = /[^a-zA-Z0-9 .\-/+,=_:'@%()]/g;
+
+export function toDokuText(value, maxLength = 255) {
+  return String(value ?? '')
+    // Whitespace first so a newline becomes a space instead of gluing two
+    // words together, then strip, then collapse the gap an em dash leaves.
+    .replace(/\s+/g, ' ')
+    .replace(DOKU_ALLOWED, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLength);
+}
+
 /** base64(sha256(body)) — the Digest header component for POST requests. */
 export function digest(rawBody) {
   return crypto.createHash('sha256').update(rawBody || '').digest('base64');
@@ -253,7 +273,7 @@ export async function createCheckout({
       line_items: [
         {
           id: invoiceNumber,
-          name: (itemName || 'Canyoning Bali booking').slice(0, 255),
+          name: toDokuText(itemName || 'Canyoning Bali booking'),
           quantity: 1,
           price: paymentAmount,
         },
@@ -269,8 +289,9 @@ export async function createCheckout({
   if (customer) {
     body.customer = {};
     if (customer.id) body.customer.id = String(customer.id).slice(0, 50);
-    if (customer.name) body.customer.name = String(customer.name).slice(0, 255);
-    if (customer.email) body.customer.email = String(customer.email).slice(0, 128);
+    // Guest names are free text too, so they hit the same character rule.
+    if (customer.name) body.customer.name = toDokuText(customer.name);
+    if (customer.email) body.customer.email = toDokuText(customer.email, 128);
     if (customer.phone) body.customer.phone = String(customer.phone).replace(/[^\d]/g, '').slice(0, 16);
   }
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { digest, signature, verifyNotification } from '../lib/doku.js';
+import { digest, signature, verifyNotification, toDokuText } from '../lib/doku.js';
 
 const SECRET = 'test-secret-key';
 const CLIENT_ID = 'MCH-0001-12345678901234';
@@ -77,4 +77,32 @@ test('verifyNotification accepts a correctly signed body and rejects tampering',
 
   delete process.env.DOKU_CLIENT_ID;
   delete process.env.DOKU_SECRET_KEY;
+});
+
+// DOKU rejects any request field containing a character outside
+// a-z A-Z 0-9 . - / + , = _ : ' @ % ( ) and space, answering
+// "Invalid character, allowed only a-z A-Z 0-9 ...". Booking titles and guest
+// names are free text, so they must be normalised before they are sent.
+test('toDokuText strips characters DOKU rejects', () => {
+  assert.equal(toDokuText('Canyoning Bali — Egar Canyon'), 'Canyoning Bali Egar Canyon');
+  assert.equal(toDokuText('Guest “quoted” name'), 'Guest quoted name');
+  assert.equal(toDokuText('André Müller'), 'Andr Mller');
+  assert.equal(toDokuText('emoji 🧗 here'), 'emoji here');
+  assert.equal(toDokuText('line\nbreak'), 'line break');
+});
+
+test('toDokuText keeps every character DOKU allows', () => {
+  const allowed = "aZ09 .-/+,_:'@%()";
+  assert.equal(toDokuText(allowed), allowed);
+});
+
+test('toDokuText collapses the space left behind and trims', () => {
+  assert.equal(toDokuText('  a  —  b  '), 'a b');
+  assert.equal(toDokuText(null), '');
+  assert.equal(toDokuText(undefined), '');
+});
+
+test('toDokuText enforces the length limit', () => {
+  assert.equal(toDokuText('x'.repeat(400)).length, 255);
+  assert.equal(toDokuText('x'.repeat(400), 50).length, 50);
 });

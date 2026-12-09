@@ -236,7 +236,10 @@ router.post(
     }
 
     const merchantOrderId = `CB-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`;
-    const productDetails = `Canyoning Bali — ${booking.tour_name} (${booking.date}, ${booking.people} guest(s), ${plan === 'deposit' ? '25% deposit' : 'full payment'})`;
+    // Plain ASCII hyphen: DOKU rejects an em dash with "Invalid character,
+    // allowed only a-z A-Z 0-9 ...". toDokuText() also sanitises this, but the
+    // source string should not rely on it.
+    const productDetails = `Canyoning Bali - ${booking.tour_name} (${booking.date}, ${booking.people} guest(s), ${plan === 'deposit' ? '25% deposit' : 'full payment'})`;
 
     let checkout;
     try {
