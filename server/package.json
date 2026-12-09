@@ -29,5 +29,8 @@
     "morgan": "^1.10.0",
     "pg": "^8.13.1",
     "sanitize-html": "^2.18.2"
+  },
+  "overrides": {
+    "htmlparser2": "10.1.0"
   }
 }
