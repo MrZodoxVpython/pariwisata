@@ -399,6 +399,7 @@ bergantung pada pengaturan dashboard, setiap checkout mengirim
 | `502 DOKU rejected the payment request` | Client-Id dan Secret Key tidak sepasang, beda environment, atau channel tidak aktif. Pesan menyertakan `error_messages` dari DOKU. |
 | Payment tetap `pending` setelah dibayar | Notifikasi tidak sampai. Cek `APP_BASE_URL`, lalu tekan **Recheck** di admin. |
 | `400 Bad Signature` di `webhook_logs` | Secret Key di server ≠ yang dipakai DOKU, atau `Request-Target` tidak cocok dengan path endpoint. |
+| `500` pada setiap `POST /api/payments`, `/api/health` tetap `ok` | Migrasi `020_doku_payments.sql` belum jalan. Cek `payments.schema.ready`; `false` ⇒ `npm run db:migrate`. |
 
 Detail operasional lengkap: [`PAYMENT-OPS.md`](PAYMENT-OPS.md).
 
