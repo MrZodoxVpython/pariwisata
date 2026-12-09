@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { query } from '../../lib/db.js';
 import { asyncHandler, httpError, cleanString } from '../../lib/http.js';
 import { writeAudit } from '../../lib/audit.js';
-import { checkTransaction, isDokuConfigured } from '../../lib/doku.js';
+import { checkTransaction, isDokuConfigured, probeCredentials } from '../../lib/doku.js';
 import { BITCOIN_METHOD } from '../../lib/bitcoin.js';
 import { notifyPaidBooking } from '../../lib/paymentConfirm.js';
 import { expireStalePayments } from '../../lib/notifications.js';
@@ -291,6 +291,22 @@ router.post(
       diff: { ok: result.ok },
     });
     res.json({ success: true, ...result });
+  })
+);
+
+/**
+ * GET /api/admin/payments/doku-probe — verify the DOKU credentials of THIS
+ * deployment without creating a transaction. Read-only: a status lookup never
+ * creates an order, so it is safe to run against production.
+ */
+router.get(
+  '/doku-probe',
+  asyncHandler(async (req, res) => {
+    if (!isDokuConfigured()) {
+      throw httpError(503, 'DOKU is not configured.');
+    }
+    const result = await probeCredentials();
+    res.json({ success: true, probe: result });
   })
 );
 

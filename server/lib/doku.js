@@ -307,6 +307,63 @@ export async function checkTransaction(invoiceNumber) {
 }
 
 /**
+ * Verify the configured credentials against DOKU without creating anything.
+ *
+ * Signs a GET for a synthetic order id. DOKU never creates an order on a
+ * status lookup, so this is safe to run against production:
+ *   404                       -> credentials accepted (order does not exist)
+ *   invalid_signature (400)   -> Client-Id known, Secret Key does not match
+ *   invalid_client_id (400)   -> Client-Id not registered in this environment
+ *
+ * Returns { ok, status, code, message, baseUrl, mode }.
+ */
+export async function probeCredentials() {
+  const config = dokuConfig();
+  const invoiceNumber = `PROBE${Date.now().toString(36).toUpperCase()}`;
+  const path = `/orders/v1/status/${encodeURIComponent(invoiceNumber)}`;
+  const requestId = crypto.randomUUID();
+  const timestamp = isoTimestamp();
+
+  const response = await fetch(`${config.baseUrl}${path}`, {
+    method: 'GET',
+    headers: {
+      'Client-Id': config.clientId,
+      'Request-Id': requestId,
+      'Request-Timestamp': timestamp,
+      Signature: signature({
+        clientId: config.clientId,
+        requestId,
+        timestamp,
+        target: path,
+        digestValue: null,
+        secretKey: config.secretKey,
+      }),
+    },
+  });
+
+  const text = await response.text();
+  let code = null;
+  let message = text.slice(0, 200);
+  try {
+    const data = JSON.parse(text);
+    code = data?.error?.code || null;
+    const detail = data?.error_messages || data?.message || data?.error?.message;
+    if (detail) message = Array.isArray(detail) ? detail.join('; ') : detail;
+  } catch {
+    /* keep the raw snippet */
+  }
+
+  return {
+    ok: response.status === 404 || code === 'invalid_signature',
+    status: response.status,
+    code,
+    message,
+    baseUrl: config.baseUrl,
+    mode: config.mode,
+  };
+}
+
+/**
  * Verify an incoming DOKU HTTP notification.
  *
  * DOKU signs the raw JSON body and the path of OUR notification URL, so the
