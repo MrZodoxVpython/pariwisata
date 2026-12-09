@@ -201,8 +201,11 @@ app.use((err, req, res, next) => {
   // Unexpected 5xx errors can embed driver/schema detail, e.g.
   // `date/time field value out of range: "2026-02-30"` or a SQL fragment, so
   // they are replaced with a generic message and only logged server-side.
+  // Errors built with httpError() are deliberate, so their message is kept.
   const message =
-    status >= 500 && !isConfigError ? 'Internal server error' : err.message || 'Internal server error';
+    status >= 500 && !isConfigError && !err.expose
+      ? 'Internal server error'
+      : err.message || 'Internal server error';
 
   res.status(status).json({
     error: message,

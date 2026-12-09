@@ -8,6 +8,10 @@ export function httpError(status, message, details) {
   const error = new Error(message);
   error.status = status;
   error.details = details;
+  // Marks the message as deliberate and safe to show to the client, even for
+  // 5xx. Without it the global handler replaces every 5xx body with a generic
+  // string, which hid actionable gateway errors such as DOKU's rejection text.
+  error.expose = true;
   return error;
 }
 
