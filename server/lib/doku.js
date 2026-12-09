@@ -79,6 +79,7 @@ export function paymentConfigSummary() {
     provider: 'doku',
     configured: config.configured,
     mode: config.mode,
+    baseUrl: config.baseUrl,
     clientIdSet: Boolean(config.clientId),
     clientIdFingerprint: fingerprint(config.clientId),
     secretKeySet: Boolean(config.secretKey),
