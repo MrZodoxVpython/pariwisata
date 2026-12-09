@@ -187,11 +187,16 @@ async function request(method, path, { body, target } = {}) {
   }
 
   if (!response.ok) {
-    const messages = data?.error_messages || data?.message;
-    const message = Array.isArray(messages)
-      ? messages.join('; ')
-      : messages || `DOKU HTTP ${response.status}`;
-    const error = new Error(message);
+    // DOKU is not consistent about the error envelope: some endpoints return
+    // `error_messages`, others `message`, and a gateway/proxy failure can come
+    // back as HTML or an empty body. Build a message that always carries the
+    // HTTP status and a short snippet, so a bad key is distinguishable from a
+    // disabled channel without reading the function logs.
+    const messages = data?.error_messages || data?.message || data?.error?.message;
+    const detail = Array.isArray(messages) ? messages.join('; ') : messages;
+    const snippet = !detail && data?.raw ? String(data.raw).replace(/\s+/g, ' ').slice(0, 200) : '';
+    const message = detail || snippet || `DOKU HTTP ${response.status}`;
+    const error = new Error(`DOKU HTTP ${response.status}: ${message}`);
     error.status = 502;
     error.doku = data;
     throw error;
