@@ -131,7 +131,7 @@ tidak membantu — malah bisa membuat `pg` melempar error.
 
 ```
 server/db/schema.sql          # skema dasar + RLS
-server/db/migrations/         # 001 … 014, semuanya idempoten
+server/db/migrations/         # 001 … 020, semuanya idempoten
 server/db/migrate.js          # runner: npm run db:migrate
 server/db/setup.js            # schema + migrasi + seed: npm run db:setup
 ```
@@ -152,6 +152,12 @@ tengah request, bukan saat boot.
 | `012` | `last_checked_at` untuk throttle `transactionStatus` |
 | `013` | `webhook_logs`, `expires_at`, saklar notifikasi customer |
 | `014` | `sheet_exports` |
+| `015` | Cache Google Places (`google_place_cache`) |
+| `016` | Kolom Bitcoin: `bitcoin_address`, `bitcoin_amount`, `bitcoin_rate`, `btc_txid` |
+| `017` | Pengerasan tabel baru (constraint + RLS) |
+| `018` | Index performa |
+| `019` | `rate_limit_buckets` untuk rate limit lintas instance |
+| `020` | `payments.provider`, `doku_token_id`, `card_masked`, `doku_channel` |
 
 ### Akun admin pertama
 
@@ -828,16 +834,18 @@ curl -s https://<domain>/api/health | jq
   "source": "POSTGRES_URL",
   "timestamp": "2026-12-07T06:52:16.269Z",
   "payments": {
+    "provider": "doku",
     "configured": true,
-    "mode": "sandbox",
-    "merchantCodeSet": true,
-    "merchantCodeFingerprint": "23b088a9",
-    "apiKeySet": true,
-    "keyFingerprint": "fb25fcb5",
+    "mode": "production",
+    "baseUrl": "https://api.doku.com",
+    "clientIdSet": true,
+    "clientIdFingerprint": "7bcae66e",
+    "secretKeySet": true,
+    "keyFingerprint": "25058c7c",
     "appBaseUrl": "https://pariwisata-sooty.vercel.app",
-    "qrisMethod": "SQ",
-    "atmBersamaMethod": "A1",
-    "expiryMinutes": 60
+    "expiryMinutes": 60,
+    "envNames": ["DOKU_CLIENT_ID", "DOKU_MODE", "DOKU_SECRET_KEY"],
+    "schema": { "ready": true, "missing": [] }
   },
   "integrations": {
     "emailConfigured": true,
@@ -856,14 +864,23 @@ curl -s https://<domain>/api/health | jq
 | `source` | Env mana yang menang. Kalau bukan yang Anda duga, env lain terisi juga. |
 | `payments.configured` | `false` ⇒ Client-Id atau Secret Key kosong. |
 | `payments.mode` | `sandbox` padahal harusnya live — salah `DOKU_MODE`. |
+| `payments.baseUrl` | Host DOKU yang benar-benar dihubungi. `api-sandbox…` padahal live — salah `DOKU_MODE`. |
+| `payments.envNames` | Nama env `DOKU*` yang sampai ke deployment. Nama tak dikenal (mis. `DOKU_CLIENTID`) = salah ketik. |
+| `payments.schema.ready` | `false` ⇒ migrasi `020_doku_payments.sql` belum jalan; setiap pembayaran gateway akan 500. `missing` menyebut kolomnya. |
 | `keyFingerprint` | Bandingkan antar deployment. Beda = key berbeda. |
 | `appBaseUrl` | Kalau `(unset)` atau domain lama, notifikasi DOKU akan salah alamat. |
 | `whatsappConfigured` | `false` ⇒ `FONNTE_TOKEN` tidak sampai ke deployment aktif. |
 | `sheetConfigured` | `false` ⇒ `SHEET_WEBHOOK_URL` kosong. |
 
-`merchantCodeFingerprint` dan `keyFingerprint` adalah 8 karakter pertama SHA-256.
+`clientIdFingerprint` dan `keyFingerprint` adalah 8 karakter pertama SHA-256.
 Cukup untuk memastikan dua deployment memakai kredensial yang sama, tidak cukup
 untuk merekonstruksi nilainya.
+
+`payments.schema` menjawab satu kegagalan yang dulu tak terlihat dari luar:
+database yang belum menjalankan `020_doku_payments.sql` tetap membalas
+`status: "ok"`, tetapi setiap `POST /api/payments` berakhir 500 karena insert
+menyebut kolom `provider`/`doku_token_id` yang belum ada. Kalau `ready` bernilai
+`false`, jalankan `npm run db:migrate`.
 
 ### Provider yang tidak muncul di health
 
