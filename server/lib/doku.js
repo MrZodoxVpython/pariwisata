@@ -85,6 +85,12 @@ export function paymentConfigSummary() {
     keyFingerprint: fingerprint(config.secretKey),
     appBaseUrl: env('APP_BASE_URL', '(unset)'),
     expiryMinutes: config.expiryMinutes,
+    // Names only, never values. A typo such as `DOKU_CLIENTID` shows up here
+    // as a name we do not expect, which separates "env not injected" from
+    // "env injected under a misspelled key".
+    envNames: Object.keys(process.env)
+      .filter((name) => /^DOKU/i.test(name))
+      .sort(),
   };
 }
 
