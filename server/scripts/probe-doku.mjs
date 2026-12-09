@@ -6,11 +6,16 @@
  * without creating a transaction and without printing secrets.
  *
  * It sends a signed GET /orders/v1/status/<synthetic> to both hosts and reads
- * the HTTP code DOKU returns:
+ * the HTTP code and `error.code` DOKU returns:
  *
- *   404   signature accepted (the order simply does not exist)
- *   401   signature rejected -> Client-Id and Secret Key do not match
- *   403   credential not allowed on this host (wrong environment)
+ *   404                       signature accepted (the order does not exist)
+ *   invalid_signature (400)   Client-Id known here, Secret Key does not match
+ *   invalid_client_id (400)   Client-Id not registered in this environment
+ *   unauthorized (401)        signature rejected
+ *   403                       credential not allowed on this host
+ *
+ * DOKU answers 400 for both failure modes, so the status code alone cannot
+ * separate a wrong secret from a credential issued in the other environment.
  *
  * Usage:  node server/scripts/probe-doku.mjs
  * Reads server/.env (same variables the API uses).
@@ -64,21 +69,35 @@ async function probe(baseUrl, invoiceNumber) {
 
   const text = await response.text();
   let message = text.slice(0, 160);
+  let code = null;
   try {
     const data = JSON.parse(text);
-    const detail = data.error_messages || data.message;
+    const detail = data.error_messages || data.message || data?.error?.message;
+    code = data?.error?.code || null;
     message = Array.isArray(detail) ? detail.join('; ') : detail || message;
   } catch {
     /* keep raw text */
   }
-  return { status: response.status, message };
+  return { status: response.status, code, message };
 }
 
-function verdict({ status }) {
+/**
+ * DOKU answers 400 for both failure modes and distinguishes them only by the
+ * `error.code` field, so the status alone is not enough to tell a bad secret
+ * apart from a credential issued in the other environment.
+ */
+function verdict({ status, code }) {
   if (status === 404) return 'CREDENTIALS VALID for this environment';
-  if (status === 401) return 'signature rejected -> Client-Id / Secret Key mismatch';
+  if (code === 'invalid_client_id') return 'Client-Id NOT registered in this environment';
+  if (code === 'invalid_signature') return 'Client-Id accepted here -> Secret Key does not match';
+  if (code === 'unauthorized' || status === 401) return 'signature rejected -> Client-Id / Secret Key mismatch';
   if (status === 403) return 'credentials not allowed on this host (wrong environment)';
   return 'unexpected response';
+}
+
+/** A 404 means the pair is valid, and so does a rejected signature. */
+function accepted({ status, code }) {
+  return status === 404 || code === 'invalid_signature';
 }
 
 async function main() {
@@ -102,7 +121,7 @@ async function main() {
       const result = await probe(host, invoiceNumber);
       console.log(`${name.padEnd(11)} HTTP ${result.status}  ${verdict(result)}`);
       console.log(`${''.padEnd(11)} -> ${result.message}`);
-      if (result.status === 404 && !winner) winner = name;
+      if (accepted(result) && !winner) winner = name;
     } catch (error) {
       console.log(`${name.padEnd(11)} request failed: ${error.message}`);
     }
