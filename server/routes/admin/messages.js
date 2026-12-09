@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { query, withTransaction } from '../../lib/db.js';
-import { asyncHandler, httpError, cleanString } from '../../lib/http.js';
+import { asyncHandler, httpError, cleanString, isCalendarDate } from '../../lib/http.js';
 import { serializeContactMessage, serializeBooking } from '../../lib/serializers.js';
 import { getAvailability } from '../../lib/availability.js';
 import { writeAudit } from '../../lib/audit.js';
@@ -118,7 +118,7 @@ router.post(
     const pickupId = cleanString(req.body.pickup_id || req.body.pickupId, 80);
 
     if (!tourId) throw httpError(400, 'Choose a tour first.');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw httpError(400, 'Choose a valid date.');
+    if (!isCalendarDate(date)) throw httpError(400, 'Choose a valid date.');
     if (!Number.isInteger(people) || people < 1 || people > 50) {
       throw httpError(400, 'Guests must be 1–50.');
     }

@@ -15,7 +15,7 @@ pembahasan mendalam soal pembayaran dan Google Sheet; di sini peta besarnya.
 | 1 | **Supabase PostgreSQL** | Seluruh data: konten, booking, payment, admin | **Wajib** | `connected` |
 | 2 | **Supabase Storage** | Upload gambar (galeri, tour, artikel) | Opsional | perlu dicek |
 | 3 | **Vercel** | Hosting frontend + Express serverless + cron | **Wajib** | aktif |
-| 4 | **Duitku** | Payment gateway: QRIS + ATM Bersama | Wajib untuk bayar online | `sandbox` |
+| 4 | **DOKU** | Payment gateway: QRIS + Virtual Account + Credit Card | Wajib untuk bayar online | `sandbox` |
 | 5 | **Resend** | Email transaksional | Opsional | `true` |
 | 6 | **Fonnte** | WhatsApp transaksional | Opsional | `false` |
 | 7 | **Google Places API (New)** | Rating + ulasan Google di beranda | Opsional | dari DB |
@@ -50,9 +50,9 @@ Di-set di **Vercel → Project → Settings → Environment Variables**, lalu
 |---|---|---|
 | `DATABASE_URL` | Supabase | **Harus** host pooler IPv4 (`aws-1-...pooler.supabase.com`). Host `db.*.supabase.co` hanya IPv6 dan gagal di Vercel. Jangan tambah `?sslmode=require`. |
 | `ADMIN_JWT_SECRET` | internal | Min 16 karakter. Menandatangani sesi admin 8 jam. |
-| `APP_BASE_URL` | internal | URL publik. Dipakai menyusun `callbackUrl` & `returnUrl` Duitku. |
-| `DUITKU_MERCHANT_CODE` | Duitku | Kosong ⇒ `POST /api/payments` balas 503. |
-| `DUITKU_API_KEY` | Duitku | Harus pasangannya. Beda environment = tanda tangan ditolak. |
+| `APP_BASE_URL` | internal | URL publik. Dipakai menyusun `callback_url` & `returnUrl` DOKU. |
+| `DOKU_CLIENT_ID` | DOKU | Kosong ⇒ `POST /api/payments` balas 503. |
+| `DOKU_SECRET_KEY` | DOKU | Harus pasangannya. Beda environment = tanda tangan ditolak. |
 
 ### Opsional
 
@@ -78,17 +78,15 @@ Di-set di **Vercel → Project → Settings → Environment Variables**, lalu
 | `POSTGRES_URL`, `SUPABASE_DB_URL`, `POSTGRES_PRISMA_URL`, `POSTGRES_URL_NON_POOLING` | Alternatif `DATABASE_URL`, dicoba berurutan. |
 | `POSTGRES_HOST` / `POSTGRES_PASSWORD` / `POSTGRES_USER` / `POSTGRES_DATABASE` / `POSTGRES_PORT` | Dirapikan jadi connection string kalau `DATABASE_URL` tidak ada. |
 | `SITE_URL`, `VERCEL_URL` | Fallback `APP_BASE_URL`. |
-| `DUITKU_MODE` | `sandbox` (default) atau `production`. |
-| `DUITKU_QRIS_METHOD` | Default `SQ`. |
-| `DUITKU_ATM_BERSAMA_METHOD` | Default `A1`. |
-| `DUITKU_EXPIRY_MINUTES` | Default 60. QRIS dipotong ke ≤60, ATM Bersama ≤1440. |
+| `DOKU_MODE` | `sandbox` (default) atau `production`. |
+| `DOKU_EXPIRY_MINUTES` | Default 60. Masa berlaku halaman checkout DOKU. |
 | `BITCOIN_ADDRESS` | Alamat BTC penerima. Kosong ⇒ invoice Bitcoin tidak dibuat. |
 | `BITCOIN_IDR_RATE` | Fallback kurs IDR per 1 BTC bila CoinGecko gagal. |
 | `BITCOIN_EXPIRY_MINUTES` | Default 60. Masa berlaku invoice dan kunci kurs. |
 | `VITE_API_BASE_URL` | Client. `/api` untuk deploy satu domain. |
 | `VITE_DEV_API_TARGET` | Client dev proxy. Default `http://localhost:3101`. |
 
-> **Jangan pernah** menaruh `DUITKU_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, atau
+> **Jangan pernah** menaruh `DOKU_SECRET_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, atau
 > `SHEET_WEBHOOK_SECRET` di variabel `VITE_*`. Semua `VITE_*` ikut ter-bundle ke
 > JavaScript publik.
 
@@ -279,42 +277,43 @@ memperbaiki.
 
 ---
 
-## 5. Duitku — payment gateway
+## 5. DOKU — payment gateway (Checkout)
 
-Satu-satunya jalur pembayaran online lewat gateway. Kode di `server/lib/duitku.js`,
+Satu-satunya jalur pembayaran online lewat gateway. Kode di `server/lib/doku.js`,
 route di `server/routes/payments.js`.
 
-> Bitcoin **bukan** channel Duitku. Bitcoin punya alur manual sendiri (bagian 5b).
+> Bitcoin **bukan** channel DOKU. Bitcoin punya alur manual sendiri (bagian 5b).
 
-### Dua channel yang ditawarkan
+Integrasi memakai **DOKU Checkout** (hosted page): satu endpoint
+`POST /checkout/v1/payment` mengembalikan `response.payment.url`, lalu browser
+guest diarahkan ke halaman itu. Satu integrasi menutup QRIS, Virtual Account,
+dan Credit Card sekaligus.
 
-| Method internal | Kode Duitku | Env | Batas kedaluwarsa |
-|---|---|---|---|
-| `qris` | `SQ` (ShopeePay QRIS) | `DUITKU_QRIS_METHOD` | ≤ 60 menit |
-| `atm_bersama` | `A1` | `DUITKU_ATM_BERSAMA_METHOD` | ≤ 1440 menit |
+### Tiga channel yang ditawarkan
 
-Batas itu bukan pilihan bebas: Duitku menolak QRIS dengan masa berlaku lebih dari
-60 menit. `DUITKU_EXPIRY_MINUTES` dipotong otomatis sesuai channel.
+| Method internal | `payment_method_types` | Label UI |
+|---|---|---|
+| `qris` | `["QRIS"]` | QRIS |
+| `atm_bersama` | daftar `VIRTUAL_ACCOUNT_*` (BCA, Mandiri, BRI, BNI, Permata, CIMB, DOKU) | Bank Transfer (Virtual Account) |
+| `card` | `["CREDIT_CARD"]` | Visa / Credit Card |
 
-### Fallback channel QRIS
+Nama internal `atm_bersama` dipertahankan supaya baris `payments` lama tetap
+bermakna; yang berubah hanya provider di belakangnya (Virtual Account DOKU).
 
-Kalau kode yang dikonfigurasi ternyata dimatikan di dashboard Duitku,
-`resolvePaymentCode()` memilih channel QRIS lain yang aktif, dengan urutan
-preferensi `SQ → SP → NQ`. Jadi perubahan pengaturan di dashboard tidak langsung
-mematikan pembayaran. Kalau tidak ada satu pun yang aktif, request gagal dengan
-pesan yang menyebutkan channel mana saja yang tersedia.
-
-### Tanda tangan (HMAC-SHA256, hex lowercase)
+### Tanda tangan (HMAC-SHA256, base64)
 
 ```
-Inquiry  : merchantCode + merchantOrderId + amount + email + paymentMethod
-Callback : merchantCode + amount + merchantOrderId + reference
-           + paymentCode + resultCode + publisherOrderId
-Status   : merchantCode + merchantOrderId
+digest    = base64(sha256(rawJsonBody))                    // hanya POST
+stringToSign =
+  "Client-Id:<id>\nRequest-Id:<uuid>\nRequest-Timestamp:<iso8601>\n"
+  "Request-Target:<path>\nDigest:<digest>"                 // baris Digest dihilangkan untuk GET
+signature = "HMACSHA256=" + base64(hmacSha256(stringToSign, secretKey))
 ```
 
-API key hanya dibaca server. Tidak pernah dikirim ke browser, tidak pernah
-muncul di `/api/health` (hanya `keyFingerprint`, 8 karakter SHA-256).
+Header yang dikirim: `Client-Id`, `Request-Id` (uuid v4), `Request-Timestamp`
+(ISO-8601 UTC), `Signature`. Secret key hanya dibaca server. Tidak pernah dikirim
+ke browser, tidak pernah muncul di `/api/health` (hanya `keyFingerprint`, 8
+karakter SHA-256).
 
 ### Alur lengkap
 
@@ -323,62 +322,76 @@ muncul di `/api/health` (hanya `keyFingerprint`, 8 karakter SHA-256).
 2. POST /api/payments { bookingId, method, plan }
      ├─ cek sudah ada payment 'paid'?  → kembalikan itu, jangan tagih dua kali
      ├─ cek payment 'pending' < 30 mnt → pakai ulang, jangan tumpuk order
-     └─ inquiry ke Duitku → simpan payments + kembalikan paymentUrl
-3. Browser diarahkan ke paymentUrl Duitku
-4. Duitku → POST /api/payments/callback
-     ├─ verifikasi signature (HMAC)
+     └─ createCheckout ke DOKU → simpan payments + kembalikan paymentUrl
+3. Browser diarahkan ke paymentUrl DOKU
+4. DOKU → POST /api/payments/callback (JSON)
+     ├─ verifikasi signature atas raw body (req.rawBody)
      ├─ catat ke webhook_logs (selalu, termasuk yang ditolak)
-     ├─ resultCode 00 → payment 'paid', booking 'confirmed', paid_at
+     ├─ transaction.status SUCCESS → payment 'paid', booking 'confirmed', paid_at
      ├─ antre notifikasi customer_payment_received
      └─ antre baris sheet_exports
 5. GET /api/payments/status/:orderId     → poll halaman /payment-result
-     └─ jika callback belum tiba, tanya Duitku (throttle 2 menit)
+     └─ jika callback belum tiba, tanya DOKU (throttle 2 menit)
 ```
 
 Idempotensi dijaga di dua tempat: `payments.merchant_order_id` unik, dan
 `sheet_exports.payment_id` unik — callback ganda tidak menambah baris Sheet dua
 kali.
 
-### Throttle `transactionStatus`
+### Status DOKU
 
-Duitku memblokir merchant sekitar **satu jam** kalau hit rate terlampaui. Karena
-itu pengecekan remote hanya dilakukan bila `last_checked_at` lebih tua dari 2
-menit, dan hanya untuk payment `pending`. Callback tetap sumber kebenaran utama.
+`transaction.status` dari notifikasi maupun `GET /orders/v1/status/{invoice}`:
+
+| Status DOKU | Efek lokal |
+|---|---|
+| `SUCCESS` | `paid` + booking `confirmed` |
+| `PENDING` / `REDIRECT` | tetap `pending` |
+| `FAILED` | `failed` |
+| `EXPIRED` / `TIMEOUT` | `expired` |
+| `REFUNDED` | tidak menurunkan baris yang sudah `paid` |
+
+### Throttle check status
+
+DOKU meminta jeda minimal **60 detik** setelah pembayaran sebelum status
+ditanyakan. Karena itu pengecekan remote hanya dilakukan bila `last_checked_at`
+lebih tua dari 2 menit, dan hanya untuk payment `pending`. Callback tetap sumber
+kebenaran utama.
 
 ### Sandbox vs production
 
 | | Sandbox | Production |
 |---|---|---|
-| Base URL | `sandbox.duitku.com/webapi/api/merchant` | `passport.duitku.com/webapi/api/merchant` |
-| Kredensial | dari dashboard sandbox | dari dashboard produksi |
-| QRIS | **tidak bisa dibayar** dengan aplikasi asli | bisa |
-| VA | bisa disimulasikan lewat halaman demo | pembayaran nyata |
+| Base URL | `https://api-sandbox.doku.com` | `https://api.doku.com` |
+| Kredensial | Client-Id + Secret Key sandbox | Client-Id + Secret Key produksi |
+| QRIS | bisa disimulasikan di halaman checkout sandbox | pembayaran nyata |
+| VA | nomor VA sandbox | pembayaran nyata |
 
-**Penting:** kredensial sandbox dan produksi tidak bisa ditukar. `DUITKU_MODE`
-harus cocok dengan asal merchant code, kalau tidak semua inquiry ditolak dengan
-"signature" — dan `diagnoseCredentials()` akan melaporkan itu.
+**Penting:** kredensial sandbox dan produksi tidak bisa ditukar. `DOKU_MODE`
+harus cocok dengan asal Client-Id, kalau tidak semua request ditolak dengan
+signature tidak valid.
+
+### Notification URL
+
+DOKU mengirim notifikasi ke URL yang diset di Back Office. Supaya tidak
+bergantung pada pengaturan dashboard, setiap checkout mengirim
+`additional_info.override_notification_url` = `{APP_BASE_URL}/api/payments/callback`.
+`order.callback_url` adalah tombol "Back to merchant", **bukan** URL notifikasi.
 
 ### Menguji tanpa uang sungguhan
 
-QRIS sandbox memakai issuer sandbox (`ID.CO.SHOPEE.WWW`), jadi GoPay/OVO/DANA
-asli akan menolaknya. Untuk uji end-to-end, pakai **ATM Bersama**:
-
-1. `POST /api/payments` dengan `method: "atm_bersama"`.
-2. Ambil nomor VA dari **Admin → Payments → detail** (kolom *Virtual account*).
-3. Buka `https://sandbox.duitku.com/payment/demo/demosuccesstransaction.aspx`
-   **di browser** (halaman ini di belakang Cloudflare, tidak bisa via curl).
-4. Pilih tab **ATM BERSAMA VA**, masukkan nomornya, submit.
-5. Duitku mengirim callback asli → payment `paid` → baris masuk Sheet.
+1. `POST /api/payments` dengan `method: "atm_bersama"` atau `"qris"`.
+2. Buka `paymentUrl` yang dikembalikan (halaman DOKU sandbox).
+3. Selesaikan pembayaran memakai simulator di halaman itu.
+4. DOKU mengirim notifikasi asli → payment `paid` → baris masuk Sheet.
 
 ### Kalau gagal
 
 | Gejala | Arti |
 |---|---|
-| `503 Payment gateway is not configured yet.` | `DUITKU_MERCHANT_CODE` atau `DUITKU_API_KEY` kosong di deployment aktif. |
-| `502 Duitku rejected the request signature` | Merchant code dan API key tidak sepasang, atau beda environment. `diagnoseCredentials()` menyertakan hasil probe kedua host. |
-| `Payment channel not available` | Kode channel dimatikan di dashboard. Pesan menyebutkan kode yang aktif. |
-| Payment tetap `pending` setelah dibayar | Callback tidak sampai. Cek `APP_BASE_URL`, lalu tekan **Recheck** di admin. |
-| `400 Bad Signature` di `webhook_logs` | API key di server ≠ API key yang dipakai Duitku mengirim callback. |
+| `503 Payment gateway is not configured yet.` | `DOKU_CLIENT_ID` atau `DOKU_SECRET_KEY` kosong di deployment aktif. |
+| `502 DOKU rejected the payment request` | Client-Id dan Secret Key tidak sepasang, beda environment, atau channel tidak aktif. Pesan menyertakan `error_messages` dari DOKU. |
+| Payment tetap `pending` setelah dibayar | Notifikasi tidak sampai. Cek `APP_BASE_URL`, lalu tekan **Recheck** di admin. |
+| `400 Bad Signature` di `webhook_logs` | Secret Key di server ≠ yang dipakai DOKU, atau `Request-Target` tidak cocok dengan path endpoint. |
 
 Detail operasional lengkap: [`PAYMENT-OPS.md`](PAYMENT-OPS.md).
 
@@ -386,7 +399,7 @@ Detail operasional lengkap: [`PAYMENT-OPS.md`](PAYMENT-OPS.md).
 
 ## 5b. Bitcoin — settlement manual
 
-Duitku tidak punya channel Bitcoin, jadi Bitcoin sengaja **tidak** lewat gateway
+DOKU tidak punya channel Bitcoin, jadi Bitcoin sengaja **tidak** lewat gateway
 apa pun. Kode di `server/lib/bitcoin.js`, route di `server/routes/payments.js`,
 konfirmasi admin di `server/routes/admin/payments.js`.
 
@@ -735,7 +748,7 @@ di kebijakan privasi.
 Setiap payment yang jadi `paid` menghasilkan satu baris di spreadsheet client.
 Baris itu **tidak** dikirim langsung dari callback — callback hanya mengantre,
 lalu cron/admin yang mengirim. Alasannya: spreadsheet yang lambat atau mati tidak
-boleh menahan callback Duitku.
+boleh menahan callback DOKU.
 
 ### Alur
 
@@ -840,10 +853,10 @@ curl -s https://<domain>/api/health | jq
 |---|---|
 | `status` ≠ `ok` | Database tidak terjangkau. Lihat `error`. |
 | `source` | Env mana yang menang. Kalau bukan yang Anda duga, env lain terisi juga. |
-| `payments.configured` | `false` ⇒ merchant code atau API key kosong. |
-| `payments.mode` | `sandbox` padahal harusnya live — salah `DUITKU_MODE`. |
+| `payments.configured` | `false` ⇒ Client-Id atau Secret Key kosong. |
+| `payments.mode` | `sandbox` padahal harusnya live — salah `DOKU_MODE`. |
 | `keyFingerprint` | Bandingkan antar deployment. Beda = key berbeda. |
-| `appBaseUrl` | Kalau `(unset)` atau domain lama, callback Duitku akan salah alamat. |
+| `appBaseUrl` | Kalau `(unset)` atau domain lama, notifikasi DOKU akan salah alamat. |
 | `whatsappConfigured` | `false` ⇒ `FONNTE_TOKEN` tidak sampai ke deployment aktif. |
 | `sheetConfigured` | `false` ⇒ `SHEET_WEBHOOK_URL` kosong. |
 
@@ -918,7 +931,7 @@ Supaya tidak mengulang kesalahan yang sudah pernah terjadi di proyek ini:
 | PostgreSQL | `server/lib/db.js`, `server/db/*` | semua | — |
 | Supabase Storage | `server/lib/storage.js`, `server/routes/admin/media.js` | `001` | Gallery, Tours, Articles |
 | Vercel | `vercel.json`, `api/index.js` | — | — |
-| Duitku | `server/lib/duitku.js`, `server/routes/payments.js` | `011`–`013` | Payments |
+| DOKU | `server/lib/doku.js`, `server/routes/payments.js` | `011`–`013`, `020` | Payments |
 | Resend / Fonnte | `server/lib/notifications.js` | `001`, `010`, `013` | Notifications |
 | Google Places | `server/lib/googleReviews.js` | `002`, `003` | Site settings |
 | Tripadvisor | `server/lib/tripadvisorReviews.js` | `004`, `005` | Site settings |

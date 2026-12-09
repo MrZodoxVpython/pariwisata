@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { query, withTransaction } from '../../lib/db.js';
-import { asyncHandler, httpError, isEmail, cleanString } from '../../lib/http.js';
+import { asyncHandler, httpError, isEmail, cleanString, isCalendarDate } from '../../lib/http.js';
 import { serializeBooking } from '../../lib/serializers.js';
 import { writeAudit } from '../../lib/audit.js';
 import { toCsv, sendCsv } from '../../lib/csv.js';
@@ -32,9 +32,7 @@ function cleanInt(value, min, max) {
 
 function cleanDate(value) {
   const date = cleanString(value, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-  if (Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return null;
-  return date;
+  return isCalendarDate(date) ? date : null;
 }
 
 function cleanEmail(value) {

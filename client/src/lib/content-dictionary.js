@@ -10,7 +10,14 @@
 // guides -> guide id, quiz -> question key.
 // -----------------------------------------------------------------------------
 
-import { ZH_CONTENT } from './content-dictionary.zh.js';
+// The bundled Chinese content dictionary is ~15 KB of source and is only needed
+// when a visitor picks 中文, so it is loaded on demand (see LanguageTranslator)
+// instead of being pulled into the initial bundle.
+let ZH_CONTENT = null;
+
+export function setZhContent(dictionary) {
+  ZH_CONTENT = dictionary;
+}
 
 export { ZH_CONTENT };
 

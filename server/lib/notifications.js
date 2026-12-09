@@ -278,7 +278,7 @@ export async function dispatchQueued(limit = 20, { ids = null } = {}) {
 }
 
 /**
- * Marks pending payments whose Duitku window has closed as expired, then
+ * Marks pending payments whose DOKU window has closed as expired, then
  * queues a "payment expired" email to the guest when we have one. Before this
  * job existed a pending payment stayed pending forever and the payment-result
  * page showed "pending" days after the transaction was dead.

@@ -1,5 +1,5 @@
 import { useApp } from '../context/AppContext';
-import { photoUrl } from '../lib/format';
+import { photoSrcSet, photoUrl } from '../lib/format';
 
 const FALLBACK_GALLERY = [
   { id: '34997124', caption: 'Into the canyon', alt: 'A group canyoning through a rocky canyon with ropes and guides' },
@@ -29,7 +29,7 @@ export default function Gallery() {
           <div className="gallery-grid">
             {gallery.map((image, index) => (
               <button className="gallery-item" key={image.id} type="button" onClick={() => openLightbox(index)} aria-label={`Open photo: ${image.caption}`}>
-                <img src={photoUrl(image.id, 800)} width="800" height="600" alt={image.alt} loading="lazy" decoding="async" />
+                <img src={photoUrl(image.id, 800)} srcSet={photoSrcSet(image.id)} sizes="(max-width: 700px) 50vw, 33vw" width="800" height="600" alt={image.alt} loading="lazy" decoding="async" />
                 <span>{image.caption}</span>
               </button>
             ))}

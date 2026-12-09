@@ -1,31 +1,37 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import BottomNav from './components/BottomNav';
 import Home from './pages/Home';
-import Packages from './pages/Packages';
-import PackageDetail from './pages/PackageDetail';
-import About from './pages/About';
-import Gallery from './pages/Gallery';
-import Articles from './pages/Articles';
-import ArticleDetail from './pages/ArticleDetail';
-import Contact from './pages/Contact';
-import PolicyPage from './pages/PolicyPage';
-import PaymentResult from './pages/PaymentResult';
-import NotFound from './pages/NotFound';
-import BookingDialog from './components/BookingDialog';
-import ArticleDialog from './components/ArticleDialog';
-import QuizDialog from './components/QuizDialog';
-import PolicyDialog from './components/PolicyDialog';
-import TourDialog from './components/TourDialog';
-import LightboxDialog from './components/LightboxDialog';
 import Toast from './components/Toast';
 import CookieBanner from './components/CookieBanner';
 import LanguageTranslator from './components/LanguageTranslator';
 import { IconSprite } from './components/Icon';
 import { AppProvider, useApp } from './context/AppContext';
-import AdminApp from './admin/AdminApp';
+
+// Only the home page is part of the initial bundle: it is the landing route and
+// owns the LCP. Everything else is split per route so a visitor who never opens
+// /about or /articles does not download that code.
+const Packages = lazy(() => import('./pages/Packages'));
+const PackageDetail = lazy(() => import('./pages/PackageDetail'));
+const About = lazy(() => import('./pages/About'));
+const Gallery = lazy(() => import('./pages/Gallery'));
+const Articles = lazy(() => import('./pages/Articles'));
+const ArticleDetail = lazy(() => import('./pages/ArticleDetail'));
+const Contact = lazy(() => import('./pages/Contact'));
+const PolicyPage = lazy(() => import('./pages/PolicyPage'));
+const PaymentResult = lazy(() => import('./pages/PaymentResult'));
+const NotFound = lazy(() => import('./pages/NotFound'));
+
+// Dialogs are heavy (BookingDialog alone is ~26 KB) and only mount after a
+// click, so they are split out as well.
+const BookingDialog = lazy(() => import('./components/BookingDialog'));
+const ArticleDialog = lazy(() => import('./components/ArticleDialog'));
+const QuizDialog = lazy(() => import('./components/QuizDialog'));
+const PolicyDialog = lazy(() => import('./components/PolicyDialog'));
+const TourDialog = lazy(() => import('./components/TourDialog'));
+const LightboxDialog = lazy(() => import('./components/LightboxDialog'));
 
 function Splash({ error, onRetry }) {
   return (
@@ -128,30 +134,34 @@ function AppShell() {
         </div>
       ) : null}
       <main id="main" className={isHome ? undefined : 'page-main'}>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/packages" element={<Packages />} />
-          <Route path="/packages/:id" element={<PackageDetail />} />
-          <Route path="/about" element={<About />} />
-          <Route path="/gallery" element={<Gallery />} />
-          <Route path="/articles" element={<Articles />} />
-          <Route path="/articles/:slug" element={<ArticleDetail />} />
-          <Route path="/contact" element={<Contact />} />
-          <Route path="/privacy" element={<PolicyPage type="privacy" />} />
-          <Route path="/terms" element={<PolicyPage type="terms" />} />
-          <Route path="/cancellation" element={<PolicyPage type="cancellation" />} />
-          <Route path="/payment-result" element={<PaymentResult />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
+        <Suspense fallback={<RouteFallback />}>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/packages" element={<Packages />} />
+            <Route path="/packages/:id" element={<PackageDetail />} />
+            <Route path="/about" element={<About />} />
+            <Route path="/gallery" element={<Gallery />} />
+            <Route path="/articles" element={<Articles />} />
+            <Route path="/articles/:slug" element={<ArticleDetail />} />
+            <Route path="/contact" element={<Contact />} />
+            <Route path="/privacy" element={<PolicyPage type="privacy" />} />
+            <Route path="/terms" element={<PolicyPage type="terms" />} />
+            <Route path="/cancellation" element={<PolicyPage type="cancellation" />} />
+            <Route path="/payment-result" element={<PaymentResult />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </Suspense>
       </main>
       <Footer />
       <BottomNav />
-      <BookingDialog />
-      <ArticleDialog />
-      <QuizDialog />
-      <PolicyDialog />
-      <TourDialog />
-      <LightboxDialog />
+      <Suspense fallback={null}>
+        <BookingDialog />
+        <ArticleDialog />
+        <QuizDialog />
+        <PolicyDialog />
+        <TourDialog />
+        <LightboxDialog />
+      </Suspense>
       <Toast />
       <CookieBanner />
       <LanguageTranslator />
@@ -159,14 +169,34 @@ function AppShell() {
   );
 }
 
+// The admin bundle (20 pages + admin.css) is only needed by staff. Loading it
+// lazily keeps the panel code out of the public first paint.
+const AdminApp = lazy(() => import('./admin/AdminApp'));
+
+function RouteFallback() {
+  return (
+    <div className="wrap" style={{ minHeight: '60vh', display: 'grid', placeItems: 'center' }}>
+      <p className="muted">Loading…</p>
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <Routes>
-      <Route path="/admin/*" element={<AdminApp />} />
+      <Route
+        path="/admin/*"
+        element={
+          <Suspense fallback={<RouteFallback />}>
+            <AdminApp />
+          </Suspense>
+        }
+      />
       <Route path="/*" element={<PublicApp />} />
     </Routes>
   );
 }
+
 
 function PublicApp() {
   return (

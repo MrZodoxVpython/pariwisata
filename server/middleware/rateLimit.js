@@ -1,36 +1,37 @@
 import { httpError } from '../lib/http.js';
-
-const buckets = new Map();
+import { hit, prune } from '../lib/rateLimitStore.js';
 
 /**
- * Small dependency-free fixed-window limiter for public write endpoints.
+ * Fixed-window limiter for public write endpoints.
+ *
+ * Counters live in Postgres (see lib/rateLimitStore.js) so the limit still holds
+ * when the app runs as several serverless instances; if the database is not
+ * reachable the store falls back to a per-process Map.
+ *
+ * `skip` lets a caller bypass the check for trusted origins (e.g. server-to-
+ * server callbacks with a verified signature), and `key` overrides the default
+ * `${ip}:${path}` grouping.
  */
-export function rateLimit({ windowMs = 10 * 60 * 1000, max = 20 } = {}) {
-  return (req, res, next) => {
-    const now = Date.now();
-    const key = `${req.ip}:${req.path}`;
-    const bucket = buckets.get(key);
+export function rateLimit({ windowMs = 10 * 60 * 1000, max = 20, skip, key } = {}) {
+  return async (req, res, next) => {
+    try {
+      if (typeof skip === 'function' && (await skip(req))) return next();
 
-    if (!bucket || bucket.resetAt <= now) {
-      buckets.set(key, { count: 1, resetAt: now + windowMs });
+      const bucketKey = typeof key === 'function' ? key(req) : `${req.ip}:${req.method}:${req.path}`;
+      const { count, resetAt } = await hit(bucketKey, windowMs);
+
+      // Cheap housekeeping: roughly one request in fifty sweeps expired rows.
+      if (Math.random() < 0.02) prune();
+
+      if (count > max) {
+        const retryAfter = Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
+        res.setHeader('Retry-After', String(retryAfter));
+        return next(httpError(429, 'Too many requests. Please try again later.'));
+      }
+
       return next();
+    } catch (error) {
+      return next(error);
     }
-
-    bucket.count += 1;
-    if (bucket.count > max) {
-      const retryAfter = Math.ceil((bucket.resetAt - now) / 1000);
-      res.setHeader('Retry-After', String(retryAfter));
-      return next(httpError(429, 'Too many requests. Please try again later.'));
-    }
-
-    return next();
   };
 }
-
-// Keep the map from growing forever on long-running instances.
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, bucket] of buckets) {
-    if (bucket.resetAt <= now) buckets.delete(key);
-  }
-}, 5 * 60 * 1000).unref();

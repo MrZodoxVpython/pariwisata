@@ -3,7 +3,6 @@ import { useApp, useSite } from '../context/AppContext';
 import { useRating, formatRating } from '../lib/useRating';
 import Icon from './Icon';
 
-const LOGO = '/assets/canyoning-bali-logo.png';
 
 export default function Footer() {
   const site = useSite();
@@ -31,7 +30,19 @@ export default function Footer() {
         <div className="footer-grid">
           <div className="footer-brand">
             <Link className="brand" to="/" aria-label="Canyoning Bali home">
-              <img className="brand-logo" src={LOGO} alt="Canyoning Bali logo" width="1417" height="1417" loading="lazy" decoding="async" />
+              <picture>
+                <source type="image/avif" srcSet="/assets/canyoning-bali-logo-192.avif 1x, /assets/canyoning-bali-logo-384.avif 2x" />
+                <source type="image/webp" srcSet="/assets/canyoning-bali-logo-192.webp 1x, /assets/canyoning-bali-logo-384.webp 2x" />
+                <img
+                  className="brand-logo"
+                  src="/assets/canyoning-bali-logo-192.webp"
+                  alt="Canyoning Bali logo"
+                  width="192"
+                  height="192"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </picture>
             </Link>
             <p>Canyoning adventures in North Bali. Local guides, real canyons and unforgettable days.</p>
             <div className="footer-rating"><span className="stars" aria-hidden="true">★★★★★</span><span>{`${formatRating(rating.rating)}/5 · ${rating.count} guest reviews`}</span></div>
@@ -43,7 +54,7 @@ export default function Footer() {
             </div>
           </div>
           <div>
-            <h4>Explore</h4>
+            <h2 className="footer-heading">Explore</h2>
             <div className="footer-links">
               <a href="#top" onClick={goToSection('top')}>Home</a>
               <a href="#adventures" onClick={goToSection('adventures')}>Canyoning tour</a>
@@ -54,7 +65,7 @@ export default function Footer() {
             </div>
           </div>
           <div>
-            <h4>Contact</h4>
+            <h2 className="footer-heading">Contact</h2>
             <div className="footer-contact">
               <a href={whatsappHref} target="_blank" rel="noopener noreferrer"><Icon name="wa" /><span>WhatsApp: <span>{site.phone}</span></span></a>
               <a href={`mailto:${site.email}`}><Icon name="mail" /><span>{site.email}</span></a>
@@ -64,7 +75,7 @@ export default function Footer() {
             </div>
           </div>
           <div>
-            <h4>Good to know</h4>
+            <h2 className="footer-heading">Good to know</h2>
             <div className="footer-links">
               <a href="#" onClick={policyLink('cancellation')}>Cancellation &amp; weather</a>
               <a href="#" onClick={policyLink('safety')}>Safety commitment</a>

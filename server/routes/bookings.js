@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { query, withTransaction } from '../lib/db.js';
-import { asyncHandler, httpError, isEmail, cleanString } from '../lib/http.js';
+import { asyncHandler, httpError, isEmail, cleanString, isCalendarDate } from '../lib/http.js';
 import { serializeBooking } from '../lib/serializers.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 import { requireAdmin } from '../middleware/admin.js';
@@ -11,7 +11,7 @@ const router = Router();
 // Hard ceiling for a single request; the real limit is each tour's daily_capacity.
 const MAX_PEOPLE = 50;
 
-function validateBookingBody(body) {
+export function validateBookingBody(body) {
   const errors = [];
   const tourId = cleanString(body.tourId || body.tour_id, 80);
   const pickupId = cleanString(body.pickupId || body.pickup_id, 80);
@@ -23,7 +23,7 @@ function validateBookingBody(body) {
   const message = cleanString(body.message, 2000);
 
   if (!tourId) errors.push({ field: 'tourId', message: 'Tour is required' });
-  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) {
+  if (!isCalendarDate(date)) {
     errors.push({ field: 'date', message: 'A valid date is required' });
   }
   if (!Number.isInteger(people) || people < 1 || people > MAX_PEOPLE) {

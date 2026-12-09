@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { query } from '../../lib/db.js';
 import { asyncHandler, httpError, cleanString } from '../../lib/http.js';
 import { writeAudit } from '../../lib/audit.js';
-import { checkTransaction, isDuitkuConfigured } from '../../lib/duitku.js';
+import { checkTransaction, isDokuConfigured } from '../../lib/doku.js';
 import { BITCOIN_METHOD } from '../../lib/bitcoin.js';
 import { notifyPaidBooking } from '../../lib/paymentConfirm.js';
 import { expireStalePayments } from '../../lib/notifications.js';
@@ -32,6 +32,11 @@ function serializePayment(row) {
     // Raw QRIS payload. Not rendered as an image, but it is the only way to
     // tell which issuer a sandbox QR belongs to (e.g. ID.CO.SHOPEE.WWW).
     qrString: row.qr_string,
+    // Which gateway created the row ('duitku' for legacy, 'doku' for new ones),
+    // the channel DOKU actually used, and the masked card for Credit Card.
+    provider: row.provider || null,
+    channel: row.doku_channel || null,
+    cardMasked: row.card_masked || null,
     // Manual Bitcoin invoice: the address and the BTC amount locked at the
     // quoted rate, plus the txid the guest submitted (if any).
     bitcoinAddress: row.bitcoin_address || null,
@@ -322,7 +327,7 @@ router.get(
 );
 
 /**
- * POST /api/admin/payments/:id/recheck — ask Duitku for the authoritative
+ * POST /api/admin/payments/:id/recheck — ask DOKU for the authoritative
  * status. Useful when a callback never arrived and the payment looks stuck.
  */
 router.post(
@@ -341,15 +346,22 @@ router.post(
       throw httpError(400, 'Bitcoin payments are confirmed manually. Use "Mark paid" once the transfer is on-chain.');
     }
 
-    if (!isDuitkuConfigured()) throw httpError(503, 'Duitku is not configured.');
+    if (!isDokuConfigured()) throw httpError(503, 'DOKU is not configured.');
 
     const remote = await checkTransaction(payment.merchant_order_id);
+    const remoteStatus = String(remote?.status || '').toUpperCase();
     let changed = false;
 
-    if (remote?.statusCode === '00' && payment.status !== 'paid') {
+    if (remoteStatus === 'SUCCESS' && payment.status !== 'paid') {
       await query(
-        `update public.payments set status = 'paid', last_checked_at = now(), updated_at = now() where id = $1`,
-        [payment.id]
+        `update public.payments
+            set status = 'paid',
+                doku_channel = coalesce($2, doku_channel),
+                card_masked = coalesce($3, card_masked),
+                last_checked_at = now(),
+                updated_at = now()
+          where id = $1`,
+        [payment.id, remote.channel || null, remote.cardMasked || null]
       );
       await query(
         `update public.booking_requests
@@ -367,10 +379,14 @@ router.post(
       } catch (error) {
         console.error('Post-payment notifications failed:', error.message);
       }
-    } else if (remote?.statusCode === '02' && payment.status === 'pending') {
+    } else if (
+      (remoteStatus === 'FAILED' || remoteStatus === 'EXPIRED' || remoteStatus === 'TIMEOUT') &&
+      payment.status === 'pending'
+    ) {
+      const nextStatus = remoteStatus === 'FAILED' ? 'failed' : 'expired';
       await query(
-        `update public.payments set status = 'expired', last_checked_at = now(), updated_at = now() where id = $1`,
-        [payment.id]
+        `update public.payments set status = $1, last_checked_at = now(), updated_at = now() where id = $2`,
+        [nextStatus, payment.id]
       );
       changed = true;
     } else {
@@ -381,14 +397,14 @@ router.post(
       action: 'recheck',
       entity: 'payment',
       entityId: payment.id,
-      diff: { remoteStatus: remote?.statusCode ?? null, changed },
+      diff: { remoteStatus: remote?.status ?? null, changed },
     });
 
     const fresh = await query('select * from public.payments where id = $1', [payment.id]);
     res.json({
       success: true,
       payment: serializePayment(fresh.rows[0]),
-      remote: remote ? { statusCode: remote.statusCode, statusMessage: remote.statusMessage } : null,
+      remote: remote ? { status: remote.status, channel: remote.channel } : null,
       changed,
     });
   })
@@ -398,7 +414,7 @@ router.post(
  * POST /api/admin/payments/:id/mark-paid — confirm a manual Bitcoin payment.
  *
  * Bitcoin is settled outside any gateway, so this is the only way an invoice
- * becomes paid. Guarded so it can never be used to fake a Duitku payment: only
+ * becomes paid. Guarded so it can never be used to fake a DOKU payment: only
  * `bitcoin` rows are accepted, and a paid row is left untouched.
  */
 router.post(
@@ -436,7 +452,7 @@ router.post(
 
     const fresh = await query('select * from public.payments where id = $1', [payment.id]);
 
-    // Same side effects as the Duitku callback: owner + guest notifications and
+    // Same side effects as the DOKU callback: owner + guest notifications and
     // the Google Sheet mirror.
     try {
       await notifyPaidBooking({ ...fresh.rows[0], status: 'paid' });

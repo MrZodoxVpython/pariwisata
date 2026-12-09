@@ -19,7 +19,9 @@
 
 import { ID_CONTENT, ZH_CONTENT } from './content-dictionary.js';
 
-const LOCALES = { id: ID_CONTENT, zh: ZH_CONTENT };
+// ZH_CONTENT is null until the Chinese bundle is fetched, so it is read through
+// this getter instead of being captured once at module load.
+const LOCALES = { id: ID_CONTENT, get zh() { return ZH_CONTENT; } };
 
 // -----------------------------------------------------------------------------
 // Structured value formatting.

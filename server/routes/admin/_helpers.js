@@ -1,3 +1,5 @@
+import sanitizeHtml from 'sanitize-html';
+
 export function asText(value, max = 2000) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
@@ -80,6 +82,48 @@ export function updateSql(table, idColumn, id, data) {
 // is returned as a JSON literal string so it can be bound to jsonb directly.
 const PUBLIC_LOCALES = ['id', 'zh'];
 
+// Fields whose translated value is rendered as HTML on the public site. Every
+// other translated field is rendered as a text node, which React escapes, so
+// only these need a sanitizer -- running it over plain text would eat a literal
+// "<" in copy such as "under < 10 kg".
+const RICH_TEXT_FIELDS = new Set(['body', 'html']);
+
+const RICH_TEXT_OPTIONS = {
+  allowedTags: [
+    'h1', 'h2', 'h3', 'h4', 'p', 'br', 'hr', 'strong', 'b', 'em', 'i', 'u',
+    'ul', 'ol', 'li', 'blockquote', 'a', 'img', 'figure', 'figcaption',
+    'table', 'thead', 'tbody', 'tr', 'th', 'td', 'code', 'pre',
+  ],
+  allowedAttributes: {
+    a: ['href', 'title', 'target', 'rel'],
+    img: ['src', 'alt', 'title', 'width', 'height', 'loading'],
+  },
+  allowedSchemes: ['http', 'https', 'mailto', 'tel'],
+};
+
+/** Sanitizes a translated string that the client will inject as HTML. */
+export function sanitizeRichText(value, max = 100000) {
+  if (typeof value !== 'string' || !value) return '';
+  return sanitizeHtml(value, RICH_TEXT_OPTIONS).slice(0, max);
+}
+
+function cleanLocaleEntry(entry) {
+  const out = {};
+  for (const [field, value] of Object.entries(entry)) {
+    if (typeof value === 'string') {
+      out[field] = RICH_TEXT_FIELDS.has(field)
+        ? sanitizeRichText(value)
+        : value.slice(0, 5000);
+    } else if (Array.isArray(value)) {
+      out[field] = value
+        .filter((item) => typeof item === 'string')
+        .map((item) => item.slice(0, 2000))
+        .slice(0, 100);
+    }
+  }
+  return out;
+}
+
 export function sanitizeI18n(value) {
   let parsed = value;
   if (typeof value === 'string') {
@@ -94,7 +138,7 @@ export function sanitizeI18n(value) {
   for (const locale of PUBLIC_LOCALES) {
     const entry = parsed[locale];
     if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
-      clean[locale] = entry;
+      clean[locale] = cleanLocaleEntry(entry);
     }
   }
   return JSON.stringify(clean);

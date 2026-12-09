@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { query } from '../lib/db.js';
-import { asyncHandler, httpError } from '../lib/http.js';
+import { asyncHandler, httpError, isCalendarDate } from '../lib/http.js';
 import { loadContent } from '../lib/content.js';
 import { getAvailability, getAvailabilityRange } from '../lib/availability.js';
 import {
@@ -18,7 +18,12 @@ const router = Router();
 router.get(
   '/content',
   asyncHandler(async (req, res) => {
-    res.json({ success: true, data: await loadContent() });
+    const data = await loadContent();
+    // The payload is built from a handful of small tables plus a cached Google
+    // lookup, so it is safe to let the CDN and the browser reuse it briefly.
+    // `stale-while-revalidate` keeps the page fast while a fresh copy is built.
+    res.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+    res.json({ success: true, data });
   })
 );
 
@@ -107,7 +112,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const tourId = typeof req.query.tourId === 'string' ? req.query.tourId.trim().slice(0, 80) : '';
     const date = typeof req.query.date === 'string' ? req.query.date.trim().slice(0, 10) : '';
-    if (!tourId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    if (!tourId || !isCalendarDate(date)) {
       throw httpError(400, 'tourId and date (YYYY-MM-DD) are required');
     }
     const availability = await getAvailability(tourId, date);
@@ -124,10 +129,14 @@ router.get(
     const tourId = typeof req.query.tourId === 'string' ? req.query.tourId.trim().slice(0, 80) : '';
     const from = typeof req.query.from === 'string' ? req.query.from.trim().slice(0, 10) : '';
     const to = typeof req.query.to === 'string' ? req.query.to.trim().slice(0, 10) : '';
-    if (!tourId || !/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+    if (!tourId || !isCalendarDate(from) || !isCalendarDate(to)) {
       throw httpError(400, 'tourId, from and to (YYYY-MM-DD) are required');
     }
     if (from > to) throw httpError(400, 'from must be on or before to');
+    // The booking calendar only ever needs a few months. Without a ceiling a
+    // single request could ask for 47,000 days and return a 5 MB payload.
+    const spanDays = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+    if (spanDays > 366) throw httpError(400, 'The date range cannot span more than 366 days');
     const map = await getAvailabilityRange(tourId, from, to);
     if (!map) throw httpError(404, 'Tour not found');
     res.json({ success: true, availability: Array.from(map.values()) });

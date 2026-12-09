@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { query } from '../../lib/db.js';
-import { asyncHandler, cleanString } from '../../lib/http.js';
+import { asyncHandler, cleanString, safeEqual } from '../../lib/http.js';
 import { requireAdmin } from '../../middleware/admin.js';
 import { dispatchQueued, queueReminders, expireStalePayments } from '../../lib/notifications.js';
 import { dispatchSheetExports } from '../../lib/sheets.js';
@@ -33,7 +33,7 @@ export async function dispatchHandler(req, res, next) {
   const bearer = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
   const provided = req.get('x-cron-secret') || bearer;
 
-  if (secret && provided && provided === secret) {
+  if (secret && provided && safeEqual(provided, secret)) {
     try {
       const result = await runDispatch();
       return res.json({ success: true, ...result });

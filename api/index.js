@@ -36,7 +36,11 @@ function originalUrl(req) {
 export default async function handler(req, res) {
   // Express expects the /api prefix that the rewrite may have dropped.
   const url = originalUrl(req);
-  if (url !== '/api' && !url.startsWith('/api/')) {
+  // The sitemap is rewritten to this function but is served at the site root,
+  // not under /api, so it must keep its own path.
+  if (url === '/sitemap.xml' || url.startsWith('/sitemap.xml?')) {
+    req.url = url;
+  } else if (url !== '/api' && !url.startsWith('/api/')) {
     req.url = `/api${url.startsWith('/') ? '' : '/'}${url}`;
   } else {
     req.url = url;

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../components/Icon';
 import { useApp } from '../context/AppContext';
-import { articleDate, articleExcerpt, articleImage } from '../lib/format';
+import { articleDate, articleExcerpt, articleImage, articleImageSrcSet } from '../lib/format';
 import { localizeArticle } from '../lib/content-i18n';
 
 function metaParts(meta = '') {
@@ -65,6 +65,8 @@ export default function Articles() {
                   <div className="article-media">
                     <img
                       src={articleImage(article, 800)}
+                      srcSet={articleImageSrcSet(article)}
+                      sizes="(max-width: 700px) 100vw, 33vw"
                       width="800"
                       height="500"
                       alt={article.title}

@@ -1,50 +1,45 @@
-const attempts = new Map();
+import { hit, clear, prune } from '../lib/rateLimitStore.js';
 
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 
 function keyFor(req, email) {
-  return `${req.ip}:${String(email || '').toLowerCase()}`;
+  return `login:${req.ip}:${String(email || '').toLowerCase()}`;
 }
 
 /**
- * Tracks failed sign-in attempts per IP + email. Successful sign-ins clear
- * the bucket, so normal users are never locked out.
+ * Counts every sign-in attempt per IP + email in the shared store and rejects
+ * once the window is over budget, before the password check runs.
+ *
+ * The counter lives in Postgres so the lockout survives across serverless
+ * instances: a per-process Map reset itself whenever a request landed on a fresh
+ * lambda, which made "5 attempts" effectively unbounded. A successful sign-in
+ * calls `clearLoginFailures` so normal users are never locked out.
  */
-export function loginRateLimit(req, res, next) {
-  const key = keyFor(req, req.body?.email);
-  const now = Date.now();
-  const bucket = attempts.get(key);
+export async function loginRateLimit(req, res, next) {
+  try {
+    const { count, resetAt } = await hit(keyFor(req, req.body?.email), WINDOW_MS);
 
-  if (bucket && bucket.resetAt > now && bucket.count >= MAX_ATTEMPTS) {
-    const retryAfter = Math.ceil((bucket.resetAt - now) / 1000);
-    res.setHeader('Retry-After', String(retryAfter));
-    const error = new Error(`Too many sign-in attempts. Try again in ${Math.ceil(retryAfter / 60)} minute(s).`);
-    error.status = 429;
+    if (count > MAX_ATTEMPTS) {
+      const retryAfter = Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
+      res.setHeader('Retry-After', String(retryAfter));
+      const error = new Error(
+        `Too many sign-in attempts. Try again in ${Math.ceil(retryAfter / 60)} minute(s).`
+      );
+      error.status = 429;
+      return next(error);
+    }
+
+    // Opportunistic housekeeping so the bucket table does not grow forever.
+    if (Math.random() < 0.05) prune();
+
+    return next();
+  } catch (error) {
     return next(error);
   }
-
-  return next();
 }
 
-export function recordLoginFailure(req, email) {
-  const key = keyFor(req, email);
-  const now = Date.now();
-  const bucket = attempts.get(key);
-  if (!bucket || bucket.resetAt <= now) {
-    attempts.set(key, { count: 1, resetAt: now + WINDOW_MS });
-    return;
-  }
-  bucket.count += 1;
+/** Forget the attempts for this IP + email after a successful sign-in. */
+export async function clearLoginFailures(req, email) {
+  await clear(keyFor(req, email));
 }
-
-export function clearLoginFailures(req, email) {
-  attempts.delete(keyFor(req, email));
-}
-
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, bucket] of attempts) {
-    if (bucket.resetAt <= now) attempts.delete(key);
-  }
-}, 5 * 60 * 1000).unref();

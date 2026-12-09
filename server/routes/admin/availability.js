@@ -1,13 +1,13 @@
 import { Router } from 'express';
 import { query } from '../../lib/db.js';
-import { asyncHandler, httpError, cleanString } from '../../lib/http.js';
+import { asyncHandler, httpError, cleanString, isCalendarDate } from '../../lib/http.js';
 import { writeAudit } from '../../lib/audit.js';
 
 const router = Router();
 
 function validDate(value) {
   const date = cleanString(value, 10);
-  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
+  return isCalendarDate(date) ? date : null;
 }
 
 router.get(

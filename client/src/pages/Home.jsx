@@ -11,26 +11,46 @@ import {
   formatMoney,
   photoUrl,
   tourImage,
+  tourImageSrcSet,
+  tourImageAvifSrcSet,
 } from '../lib/format';
 
+// Hero art is served from /assets/hero as AVIF + WebP at three widths. The old
+// version pulled four ~400 KB JPEGs from TripAdvisor's CDN, which made the
+// mobile LCP take 11 s: the image was only discovered after React mounted and
+// no preload pointed at it. Local files can be preloaded from <head>.
 const HERO_SLIDES = [
   {
-    src: 'https://dynamic-media-cdn.tripadvisor.com/media/photo-o/1b/26/74/d7/last-rappel-of-maboya.jpg?w=1200&h=-1&s=1',
+    base: '/assets/hero/hero-1',
+    w: 1024,
+    h: 868,
     alt: 'A group canyoning through a dramatic rocky canyon with guides and ropes',
   },
   {
-    src: 'https://dynamic-media-cdn.tripadvisor.com/media/photo-o/21/8e/fc/ba/group-photo.jpg?w=1200&h=-1&s=1',
+    base: '/assets/hero/hero-2',
+    w: 1024,
+    h: 760,
     alt: 'Waterfall cascading into a jungle pool',
   },
   {
-    src: 'https://dynamic-media-cdn.tripadvisor.com/media/photo-o/21/e9/c3/c5/suramindi-canyon.jpg?w=1200&h=-1&s=1',
+    base: '/assets/hero/hero-3',
+    w: 1024,
+    h: 682,
     alt: 'Person rappelling down a waterfall with rope',
   },
   {
-    src: 'https://dynamic-media-cdn.tripadvisor.com/media/photo-o/28/20/07/95/caption.jpg?w=1100&h=-1&s=1',
+    base: '/assets/hero/hero-4',
+    w: 1024,
+    h: 1820,
     alt: 'Group hiking through narrow canyon gorge',
   },
 ];
+
+const HERO_WIDTHS = [640, 1024, 1600];
+
+function heroSrcSet(base, ext) {
+  return HERO_WIDTHS.map((w) => `${base}-${w}.${ext} ${w}w`).join(', ');
+}
 
 const LEARN_CARDS = [
   { icon: 'leaf', title: 'What is canyoning', body: 'A canyon is a natural environment, and there are many ways to move through it: walking, rappelling (abseiling), jumping, swimming, scrambling and sliding.' },
@@ -128,7 +148,7 @@ function Stars({ rating, label }) {
 }
 
 export default function Home() {
-  const { content, currency, language, openBooking, openQuiz, openPolicy, openArticle, openTourDetail, openLightbox } = useApp();
+  const { content, currency, language, i18nVersion, openBooking, openQuiz, openPolicy, openArticle, openTourDetail, openLightbox } = useApp();
   const site = useSite();
   const rating = useRating();
   const [filter, setFilter] = useState('all');
@@ -137,7 +157,7 @@ export default function Home() {
 
   const tours = useMemo(
     () => content.tours.map((tour) => localizeTour(tour, language)),
-    [content.tours, language]
+    [content.tours, language, i18nVersion]
   );
   const reviews = content.reviews.length ? content.reviews : FALLBACK_REVIEWS;
 
@@ -236,17 +256,32 @@ export default function Home() {
       {/* HERO */}
       <section className="hero" id="top" aria-labelledby="heroTitle">
         <div className="hero-media" aria-roledescription="slideshow">
-          {HERO_SLIDES.map((slide, index) => (
-            <img
-              key={slide.src}
-              className={`hero-slide${index === heroIndex ? ' current' : ''}`}
-              src={slide.src}
-              alt={slide.alt}
-              fetchPriority={index === 0 ? 'high' : undefined}
-              loading={index === 0 ? undefined : 'lazy'}
-              decoding="async"
-            />
-          ))}
+          {HERO_SLIDES.map((slide, index) => {
+            const isFirst = index === 0;
+            const eager = index <= 1;
+            // Only the first image is eager + high priority so it can be the LCP
+            // candidate straight from the preload in <head>.
+            const imgProps = eager
+              ? { loading: 'eager', fetchPriority: isFirst ? 'high' : 'auto' }
+              : { loading: 'lazy' };
+            return (
+              <picture key={slide.base}>
+                <source type="image/avif" srcSet={heroSrcSet(slide.base, 'avif')} sizes="100vw" />
+                <source type="image/webp" srcSet={heroSrcSet(slide.base, 'webp')} sizes="100vw" />
+                <img
+                  className={`hero-slide${index === heroIndex ? ' current' : ''}`}
+                  src={`${slide.base}-1024.webp`}
+                  srcSet={heroSrcSet(slide.base, 'webp')}
+                  sizes="100vw"
+                  width={slide.w}
+                  height={slide.h}
+                  alt={slide.alt}
+                  decoding="async"
+                  {...imgProps}
+                />
+              </picture>
+            );
+          })}
         </div>
         <div className="hero-shade" />
         <div className="wrap hero-inner">
@@ -317,15 +352,19 @@ export default function Home() {
             {filteredTours.map((tour) => (
               <article className="package" key={tour.id} data-reveal>
                 <div className="package-media">
-                  <img
-                    src={tourImage(tour, 1200)}
-                    sizes="(max-width: 900px) 100vw, (max-width: 1200px) 50vw, 25vw"
-                    width="1200"
-                    height="760"
-                    alt={`${tour.name} canyoning adventure in Bali — ${tour.level}`}
-                    loading="lazy"
-                    decoding="async"
-                  />
+                  <picture>
+                    <source type="image/avif" srcSet={tourImageAvifSrcSet(tour)} sizes="(max-width: 900px) 100vw, (max-width: 1200px) 50vw, 25vw" />
+                    <img
+                      src={tourImage(tour, 1200)}
+                      srcSet={tourImageSrcSet(tour)}
+                      sizes="(max-width: 900px) 100vw, (max-width: 1200px) 50vw, 25vw"
+                      width="1200"
+                      height="760"
+                      alt={`${tour.name} canyoning adventure in Bali — ${tour.level}`}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </picture>
                   <div className="package-badges">
                     <span className={`badge ${tour.badgeClass || 'light'}`}>{tour.badge}</span>
                     <span className="badge light">{tour.level}</span>
@@ -409,8 +448,11 @@ export default function Home() {
       <section className="section why-us" id="about">
         <div className="wrap split">
           <div className="media-stack" data-reveal>
-            <img className="media-main" src="/assets/tours/samba.webp" width="934" height="1400" alt="A canyoning guide rappelling down a tall jungle waterfall in Bali" loading="lazy" decoding="async" style={{ objectPosition: 'center 20%' }} />
-            <img className="media-secondary" src="https://images.pexels.com/photos/4534200/pexels-photo-4534200.jpeg?auto=compress&cs=tinysrgb&w=800" width="800" height="600" alt="A canyoning guide rappelling beside a waterfall" loading="lazy" decoding="async" />
+            <picture>
+              <source type="image/avif" srcSet="/assets/tours/samba-400.avif 400w, /assets/tours/samba-800.avif 800w, /assets/tours/samba-1200.avif 1200w" sizes="(max-width: 700px) 100vw, 45vw" />
+              <img className="media-main" src="/assets/tours/samba-800.webp" srcSet="/assets/tours/samba-400.webp 400w, /assets/tours/samba-800.webp 800w, /assets/tours/samba-1200.webp 1200w" sizes="(max-width: 700px) 100vw, 45vw" width="934" height="1400" alt="A canyoning guide rappelling down a tall jungle waterfall in Bali" loading="lazy" decoding="async" style={{ objectPosition: 'center 20%' }} />
+            </picture>
+            <img className="media-secondary" src="https://images.pexels.com/photos/4534200/pexels-photo-4534200.jpeg?auto=compress&cs=tinysrgb&w=800" srcSet="https://images.pexels.com/photos/4534200/pexels-photo-4534200.jpeg?auto=compress&cs=tinysrgb&w=400 400w, https://images.pexels.com/photos/4534200/pexels-photo-4534200.jpeg?auto=compress&cs=tinysrgb&w=800 800w, https://images.pexels.com/photos/4534200/pexels-photo-4534200.jpeg?auto=compress&cs=tinysrgb&w=1200 1200w" sizes="(max-width: 700px) 100vw, 45vw" width="800" height="600" alt="A canyoning guide rappelling beside a waterfall" loading="lazy" decoding="async" />
             <div className="stat-float"><span className="stars" aria-hidden="true">★★★★★</span><strong>{formatRating(rating.rating)}/5</strong><span>{`from ${rating.count} guest reviews`}</span></div>
           </div>
           <div className="why-copy" data-reveal>
@@ -439,7 +481,7 @@ export default function Home() {
           <div className="guide-grid" id="guideGrid">
             {guides.map((guide) => (
               <article className="guide-card" key={guide.id || guide.name} data-reveal>
-                <span className="guide-avatar" style={{ background: guide.color }} aria-hidden="true">{guide.initials}</span>
+                <span className="guide-avatar" style={{ background: guide.color }} aria-hidden="true"><span>{guide.initials}</span></span>
                 <div>
                   <b>{guide.name}</b>
                   <small>{guide.role} · {guide.years}</small>

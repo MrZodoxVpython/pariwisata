@@ -1,4 +1,4 @@
-import { httpError } from '../lib/http.js';
+import { httpError, safeEqual } from '../lib/http.js';
 import { decodeToken, isJwtConfigured, loadAdminFromPayload } from '../lib/auth.js';
 
 /**
@@ -24,7 +24,7 @@ export function requireAdmin(req, res, next) {
 
       const expected = process.env.ADMIN_TOKEN;
       const provided = req.get('x-admin-token') || '';
-      if (expected && provided && provided === expected) {
+      if (expected && provided && safeEqual(provided, expected)) {
         req.admin = {
           id: null,
           email: 'legacy-token',

@@ -5,7 +5,29 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
     <meta name="theme-color" content="#0093DD" />
-    <link rel="icon" type="image/png" href="https://i.ibb.co.com/7tT2vxbG/CANYONING-BALI-Photoroom.png">
+    <!-- Apply the saved theme before the first paint. The theme toggle lives in
+         React and only runs after mount, so without this the page painted light
+         and then flipped to dark for anyone who had chosen dark mode.
+         `color-scheme` is switched too so form controls and scrollbars match
+         instead of staying light on a dark page. -->
+    <script>
+      (function () {
+        var theme = 'light';
+        try {
+          var saved = localStorage.getItem('cb-theme');
+          if (saved === 'dark' || saved === 'light') theme = saved;
+        } catch (err) {
+          /* private mode / storage blocked: fall back to light */
+        }
+        document.documentElement.setAttribute('data-theme', theme);
+        document.documentElement.style.colorScheme = theme;
+        var scheme = document.querySelector('meta[name="color-scheme"]');
+        if (scheme) scheme.setAttribute('content', theme);
+      })();
+    </script>
+    <link rel="icon" href="/favicon.ico" sizes="48x48">
+    <link rel="icon" type="image/png" href="/favicon-96.png" sizes="96x96">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="robots" content="index,follow,max-image-preview:large" />
     <meta name="description" content="Canyoning in North Bali with local guides. Rappel waterfalls, slide through jungle pools and explore hidden canyons. Max 8 guests, beginner-friendly options. From IDR 1,750,000." />
     <meta name="geo.region" content="ID-BA" />
@@ -13,23 +35,35 @@
     <title>Canyoning Bali | Guided Canyon Tours, Waterfalls &amp; Natural Slides</title>
     <link rel="canonical" href="https://canyoningbali.com/" />
     <link rel="preconnect" href="https://images.pexels.com" crossorigin />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet" />
+    <!-- Manrope is self-hosted now (see the @font-face rules in the stylesheet),
+         so the two Google Fonts preconnects and the render-blocking stylesheet
+         request are gone. Preloading the latin subset starts the download
+         alongside the CSS instead of after it is parsed. -->
+    <link rel="preload" href="/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- Hero art preload. This must point at the same file the first slide
+         renders (/assets/hero/hero-1), otherwise the browser downloads twice.
+         Only AVIF is preloaded: <link rel=preload> has no <picture> fallback, so
+         preloading WebP as well made every modern browser fetch BOTH formats at
+         high priority and fight the LCP for bandwidth. Browsers that cannot read
+         AVIF simply discover the WebP <source> while parsing the hero markup. -->
+    <link rel="preload" as="image" type="image/avif" href="/assets/hero/hero-1-1024.avif" imagesrcset="/assets/hero/hero-1-640.avif 640w, /assets/hero/hero-1-1024.avif 1024w, /assets/hero/hero-1-1600.avif 1600w" imagesizes="100vw" fetchpriority="high" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Canyoning Bali" />
     <meta property="og:locale" content="en_US" />
     <meta property="og:title" content="Canyoning Bali | Guided Canyon Tours, Waterfalls &amp; Natural Slides" />
     <meta property="og:description" content="Canyoning in North Bali. Local guides, waterfalls, natural slides and hotel pickup. Beginner-friendly routes from IDR 1,750,000." />
     <meta property="og:url" content="https://canyoningbali.com/" />
-    <meta property="og:image" content="https://images.pexels.com/photos/34997124/pexels-photo-34997124.jpeg?auto=compress&amp;cs=tinysrgb&amp;w=1200&amp;h=630&amp;fit=crop" />
+    <!-- Serve from our own domain: a Pexels URL can change or start rejecting
+         hotlinks, which silently breaks every WhatsApp / Facebook preview. -->
+    <meta property="og:image" content="https://canyoningbali.com/assets/og-cover.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:alt" content="A canyoning guide rappelling down a jungle waterfall in Bali" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Canyoning Bali | Guided Canyon Tours" />
     <meta name="twitter:description" content="Waterfalls, natural slides and hidden canyons with local guides. Max 8 guests." />
-    <meta name="twitter:image" content="https://images.pexels.com/photos/34997124/pexels-photo-34997124.jpeg?auto=compress&amp;cs=tinysrgb&amp;w=1200&amp;h=630&amp;fit=crop" />
-    <link rel="preload" as="image" href="https://images.pexels.com/photos/34997124/pexels-photo-34997124.jpeg?auto=compress&cs=tinysrgb&w=1920" imagesrcset="https://images.pexels.com/photos/34997124/pexels-photo-34997124.jpeg?auto=compress&cs=tinysrgb&w=960 960w, https://images.pexels.com/photos/34997124/pexels-photo-34997124.jpeg?auto=compress&cs=tinysrgb&w=1440 1440w, https://images.pexels.com/photos/34997124/pexels-photo-34997124.jpeg?auto=compress&cs=tinysrgb&w=1920 1920w" imagesizes="100vw" />
+    <meta name="twitter:image" content="https://canyoningbali.com/assets/og-cover.jpg" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",

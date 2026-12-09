@@ -1,16 +1,16 @@
 import { useMemo, useState } from 'react';
 import Icon from '../components/Icon';
 import { useApp } from '../context/AppContext';
-import { formatMoney, tourImage } from '../lib/format';
+import { formatMoney, tourImage, tourImageSrcSet, tourImageAvifSrcSet } from '../lib/format';
 import { localizeTour } from '../lib/content-i18n';
 
 export default function Packages() {
-  const { content, currency, language, openBooking, openTourDetail, openQuiz } = useApp();
+  const { content, currency, language, i18nVersion, openBooking, openTourDetail, openQuiz } = useApp();
   const [filter, setFilter] = useState('all');
   const [showCompare, setShowCompare] = useState(false);
   const tours = useMemo(
     () => content.tours.map((tour) => localizeTour(tour, language)),
-    [content.tours, language]
+    [content.tours, language, i18nVersion]
   );
   const list = useMemo(
     () => tours.filter((tour) => filter === 'all' || tour.levelKey === filter),
@@ -42,7 +42,10 @@ export default function Packages() {
             {list.map((tour) => (
               <article className="package" key={tour.id}>
                 <div className="package-media">
-                  <img src={tourImage(tour, 1200)} width="1200" height="760" alt={`${tour.name} canyoning adventure in Bali — ${tour.level}`} loading="lazy" decoding="async" />
+                    <picture>
+                      <source type="image/avif" srcSet={tourImageAvifSrcSet(tour)} sizes="(max-width: 700px) 100vw, 50vw" />
+                      <img src={tourImage(tour, 1200)} srcSet={tourImageSrcSet(tour)} sizes="(max-width: 700px) 100vw, 50vw" width="1200" height="760" alt={`${tour.name} canyoning adventure in Bali — ${tour.level}`} loading="lazy" decoding="async" />
+                    </picture>
                   <div className="package-badges">
                     <span className={`badge ${tour.badgeClass || 'light'}`}>{tour.badge}</span>
                     <span className="badge light">{tour.level}</span>

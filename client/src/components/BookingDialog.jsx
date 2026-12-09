@@ -121,7 +121,7 @@ export default function BookingDialog() {
       if (!consent) return fail('consent', 'Please accept the terms and privacy policy.');
     }
     if (target === 3) {
-      if (!['qris', 'bank', 'bitcoin'].includes(payMethod)) return fail('payMethod', 'Choose a payment method.');
+      if (!['qris', 'bank', 'card', 'bitcoin'].includes(payMethod)) return fail('payMethod', 'Choose a payment method.');
       if (!policy) return fail('policy', 'Please accept the cancellation policy.');
     }
     return true;
@@ -172,12 +172,13 @@ export default function BookingDialog() {
       const bookingId = payload.booking.id;
       setBookingRef(String(bookingId).slice(0, 8).toUpperCase());
 
-      // QRIS and ATM Bersama go through the real Duitku gateway: create the
-      // transaction server-side, then send the guest to Duitku's payment page.
-      if (payMethod === 'qris' || payMethod === 'bank') {
+      // QRIS, bank transfer and card go through DOKU Checkout: create the
+      // transaction server-side, then send the guest to DOKU's payment page.
+      if (payMethod === 'qris' || payMethod === 'bank' || payMethod === 'card') {
+        const method = payMethod === 'qris' ? 'qris' : payMethod === 'card' ? 'card' : 'atm_bersama';
         const payment = await api.createPayment({
           bookingId,
-          method: payMethod === 'qris' ? 'qris' : 'atm_bersama',
+          method,
           plan: payPlan === 'deposit' ? 'deposit' : 'full',
         });
         const order = payment.payment?.merchantOrderId;
@@ -261,7 +262,7 @@ export default function BookingDialog() {
         <div className="dialog-head">
           <span className="kicker">Book your adventure</span>
           <h2 id="bookingTitle">Check availability</h2>
-          <p>QRIS, ATM Bersama or Bitcoin. Complete your booking in three steps.</p>
+          <p>QRIS, Bank Transfer, Visa / Credit Card or Bitcoin. Complete your booking in three steps.</p>
         </div>
         <ol className="stepper" aria-label="Booking steps">
           <li className={step === 1 ? 'active' : step > 1 ? 'done' : ''}><span>{step > 1 ? '✓' : '1'}</span> Trip</li>
@@ -420,7 +421,13 @@ export default function BookingDialog() {
                   <input type="radio" name="payMethod" value="bank" checked={payMethod === 'bank'} onChange={() => setPayMethod('bank')} />
                   <span className="pay-radio" aria-hidden="true" />
                   <Icon name="bank" className="icon pay-icon" />
-                  <b>ATM Bersama</b>
+                  <b>Bank Transfer (Virtual Account)</b>
+                </label>
+                <label className={`pay-option pay-option-method${payMethod === 'card' ? ' selected' : ''}`}>
+                  <input type="radio" name="payMethod" value="card" checked={payMethod === 'card'} onChange={() => setPayMethod('card')} />
+                  <span className="pay-radio" aria-hidden="true" />
+                  <Icon name="card" className="icon pay-icon" />
+                  <b>Visa / Credit Card</b>
                 </label>
                 <label className={`pay-option pay-option-method${payMethod === 'bitcoin' ? ' selected' : ''}`}>
                   <input type="radio" name="payMethod" value="bitcoin" checked={payMethod === 'bitcoin'} onChange={() => setPayMethod('bitcoin')} />
@@ -434,10 +441,12 @@ export default function BookingDialog() {
               <div className="pay-panel">
                 <p className="hint" style={{ marginTop: 4 }}>
                   {payMethod === 'qris'
-                    ? 'You will be redirected to the secure Duitku page to scan a QRIS code with any bank or e-wallet app.'
+                    ? 'You will be redirected to the secure DOKU page to scan a QRIS code with any bank or e-wallet app.'
                     : payMethod === 'bitcoin'
                       ? 'You will receive a Bitcoin invoice with an address and the exact BTC amount. Send the transfer, then confirm it on the next page.'
-                      : 'You will be redirected to the secure Duitku page to get an ATM Bersama virtual account number.'}
+                      : payMethod === 'card'
+                        ? 'You will be redirected to the secure DOKU page to pay with Visa, Mastercard or another credit card.'
+                        : 'You will be redirected to the secure DOKU page to get a virtual account number for one of the supported banks.'}
                 </p>
               </div>
 
@@ -450,7 +459,7 @@ export default function BookingDialog() {
                 <span>
                   {payMethod === 'bitcoin'
                     ? 'Bitcoin is settled on-chain. The rate is locked for this invoice, and the team confirms your transfer once it is visible on the network.'
-                    : 'Payments are processed securely by Duitku. Your payment details are never stored on our servers.'}
+                    : 'Payments are processed securely by DOKU. Your payment details are never stored on our servers.'}
                 </span>
               </div>
             </div>

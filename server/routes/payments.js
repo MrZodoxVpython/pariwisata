@@ -5,16 +5,13 @@ import { rateLimit } from '../middleware/rateLimit.js';
 import { notifyPaidBooking } from '../lib/paymentConfirm.js';
 import {
   PAYMENT_METHODS,
-  createTransaction,
+  createCheckout,
   checkTransaction,
-  verifyCallback,
-  isDuitkuConfigured,
-  diagnoseCredentials,
-  describeCredentialProblem,
-  duitkuConfig,
-  listPaymentChannels,
-  paymentCodeFor,
-} from '../lib/duitku.js';
+  verifyNotification,
+  isDokuConfigured,
+  dokuConfig,
+  parseExpiredDate,
+} from '../lib/doku.js';
 import {
   BITCOIN_METHOD,
   bitcoinConfig,
@@ -55,6 +52,9 @@ function serializePayment(row) {
     paymentUrl: row.payment_url,
     vaNumber: row.va_number,
     qrString: row.qr_string,
+    provider: row.provider || null,
+    channel: row.doku_channel || null,
+    cardMasked: row.card_masked || null,
     bitcoinAddress,
     bitcoinAmount,
     bitcoinRate: row.bitcoin_rate != null ? Number(row.bitcoin_rate) : null,
@@ -89,7 +89,7 @@ async function loadPaymentByOrder(merchantOrderId) {
  */
 async function logWebhook(
   req,
-  { provider = 'duitku', outcome, reason = null, merchantOrderId = null, payload = {} }
+  { provider = 'doku', outcome, reason = null, merchantOrderId = null, payload = {} }
 ) {
   try {
     await query(
@@ -102,8 +102,11 @@ async function logWebhook(
   }
 }
 
-function planAmount(booking, plan) {
-  const total = Number(booking.total);
+export function planAmount(booking, plan) {
+  const total = Number(booking?.total);
+  // pg returns bigint as a string, and a missing/blank total must never become
+  // NaN: that would be sent to DOKU and rejected at insert time.
+  if (!Number.isFinite(total) || total <= 0) return 0;
   return plan === 'deposit' ? Math.round((total * 0.25) / 1000) * 1000 : total;
 }
 
@@ -132,7 +135,7 @@ async function findPendingPayment(bookingId, plan, method) {
 /**
  * Creates a manual Bitcoin invoice for a booking.
  *
- * Duitku has no Bitcoin channel, so the order is settled outside the gateway:
+ * DOKU has no Bitcoin channel, so the order is settled outside the gateway:
  * the price is locked to an IDR/BTC rate and an admin confirms the payment once
  * the transaction is visible on-chain (or the guest submits the txid).
  */
@@ -228,84 +231,60 @@ router.post(
       return res.status(201).json({ success: true, payment: serializePayment(payment) });
     }
 
-    if (!isDuitkuConfigured()) {
+    if (!isDokuConfigured()) {
       throw httpError(503, 'Payment gateway is not configured yet.');
     }
 
     const merchantOrderId = `CB-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`;
     const productDetails = `Canyoning Bali — ${booking.tour_name} (${booking.date}, ${booking.people} guest(s), ${plan === 'deposit' ? '25% deposit' : 'full payment'})`;
 
-    let transaction;
+    let checkout;
     try {
-      transaction = await createTransaction({
-        merchantOrderId,
+      checkout = await createCheckout({
+        invoiceNumber: merchantOrderId,
         amount,
         method,
-        productDetails,
-        email: booking.email || '',
-        phoneNumber: booking.whatsapp,
-        customerName: booking.name,
-        callbackUrl: `${baseUrl()}/api/payments/callback`,
+        itemName: productDetails,
+        customer: {
+          id: booking.id,
+          name: booking.name,
+          email: booking.email || '',
+          phone: booking.whatsapp,
+        },
+        // "Back to merchant" button on the DOKU checkout page.
         returnUrl: `${baseUrl()}/payment-result?order=${encodeURIComponent(merchantOrderId)}`,
-        itemDetails: [
-          {
-            name: productDetails.slice(0, 255),
-            price: amount,
-            quantity: 1,
-          },
-        ],
+        // Explicit notification URL so delivery does not depend on the DOKU
+        // Back Office setting.
+        notificationUrl: `${baseUrl()}/api/payments/callback`,
       });
     } catch (error) {
-      // A rejected signature means the merchant code and API key disagree.
-      // Probe both hosts so the caller gets an actionable message instead of
-      // the bare Duitku error.
-      if (/signature/i.test(error.message || '')) {
-        const diagnosis = await diagnoseCredentials();
-        const { problem, fix } = describeCredentialProblem(diagnosis, duitkuConfig().mode);
-        throw httpError(502, `Duitku rejected the request signature. ${problem} ${fix}`, diagnosis.results);
-      }
-
-      // "Payment channel not available" means the requested code (e.g. SQ) is
-      // not enabled on this Duitku project. List the codes that are, so the
-      // right one can be configured instead of guessed.
-      if (/payment channel not available/i.test(error.message || '')) {
-        let channels = [];
-        try {
-          channels = await listPaymentChannels();
-        } catch {
-          /* diagnosis is best effort */
-        }
-        const requested = paymentCodeFor(method);
-        const active = channels.map((channel) => `${channel.code} (${channel.name})`).join(', ') || 'none enabled';
-        throw httpError(
-          502,
-          `The "${requested}" payment channel is not enabled on this Duitku project. ` +
-            `Active channels: ${active}. ` +
-            `Enable it in the Duitku dashboard or set DUITKU_QRIS_METHOD / DUITKU_ATM_BERSAMA_METHOD to one of the active codes.`,
-          channels
-        );
-      }
-
-      throw error;
+      // DOKU returns a list of error_messages; surface them so a misconfigured
+      // channel or credential is actionable instead of a bare 502.
+      const detail = error.doku?.error_messages || error.doku?.message;
+      const suffix = Array.isArray(detail) ? ` ${detail.join('; ')}` : detail ? ` ${detail}` : '';
+      throw httpError(502, `DOKU rejected the payment request.${suffix}`);
     }
+
+    const expiresAt = parseExpiredDate(checkout.expiredDate);
 
     const inserted = await query(
       `insert into public.payments
         (booking_id, merchant_order_id, reference, payment_method, payment_plan, amount,
-         status, payment_url, va_number, qr_string, expires_at)
-       values ($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9, now() + ($10 || ' minutes')::interval)
+         status, payment_url, provider, doku_token_id, expires_at)
+       values ($1,$2,$3,$4,$5,$6,'pending',$7,'doku',$8,
+               coalesce($9::timestamptz, now() + ($10 || ' minutes')::interval))
        returning *`,
       [
         booking.id,
         merchantOrderId,
-        transaction.reference,
+        checkout.tokenId,
         method,
         plan,
         amount,
-        transaction.paymentUrl,
-        transaction.vaNumber,
-        transaction.qrString,
-        String(duitkuConfig().expiryMinutes || 60),
+        checkout.paymentUrl,
+        checkout.tokenId,
+        expiresAt ? expiresAt.toISOString() : null,
+        String(dokuConfig().expiryMinutes || 60),
       ]
     );
 
@@ -370,54 +349,58 @@ router.post(
 );
 
 /**
- * POST /api/payments/callback — Duitku server-to-server notification.
- * Sent as x-www-form-urlencoded. Must answer 200 OK.
+ * POST /api/payments/callback — DOKU HTTP notification.
+ *
+ * DOKU sends JSON and signs the exact bytes it sent, so verification uses
+ * `req.rawBody` (captured in server/app.js) rather than the parsed object.
+ * The signature target is the path of this endpoint.
  */
 router.post(
   '/callback',
   asyncHandler(async (req, res) => {
-    const payload = { ...req.body };
-    for (const key of Object.keys(payload)) {
-      if (typeof payload[key] === 'string') payload[key] = payload[key].trim();
-    }
+    const payload = req.body && typeof req.body === 'object' ? req.body : {};
+    const invoiceNumber = payload?.order?.invoice_number || null;
 
-    if (!verifyCallback(payload)) {
-      console.error('Duitku callback rejected: bad signature');
+    if (!verifyNotification({ headers: req.headers, rawBody: req.rawBody, path: '/api/payments/callback' })) {
+      console.error('DOKU callback rejected: bad signature');
       await logWebhook(req, {
         outcome: 'rejected',
         reason: 'bad signature',
-        merchantOrderId: payload.merchantOrderId || null,
+        merchantOrderId: invoiceNumber,
         payload,
       });
       return res.status(400).send('Bad Signature');
     }
 
-    const payment = await loadPaymentByOrder(payload.merchantOrderId);
+    const payment = invoiceNumber ? await loadPaymentByOrder(invoiceNumber) : null;
     if (!payment) {
-      console.error('Duitku callback for unknown order:', payload.merchantOrderId);
+      console.error('DOKU callback for unknown order:', invoiceNumber);
       await logWebhook(req, {
         outcome: 'rejected',
         reason: 'unknown order',
-        merchantOrderId: payload.merchantOrderId || null,
+        merchantOrderId: invoiceNumber,
         payload,
       });
       return res.status(404).send('Unknown Order');
     }
 
-    // Duitku callback resultCode: 00 = success, 01 = failed. Anything else is
-    // treated as failed too, so a payment can never be marked paid by mistake.
-    const resultCode = String(payload.resultCode || '');
-    const paid = resultCode === '00';
+    // DOKU reports the authoritative state in transaction.status:
+    // SUCCESS / PENDING / FAILED / EXPIRED / REFUNDED / TIMEOUT / REDIRECT.
+    // Only SUCCESS confirms money; everything else is treated as not paid.
+    const remoteStatus = String(payload?.transaction?.status || '').toUpperCase();
+    const paid = remoteStatus === 'SUCCESS';
+    const expired = remoteStatus === 'EXPIRED' || remoteStatus === 'TIMEOUT';
 
-    // The callback amount must match what we charged; a mismatch means the
+    // The notification amount must match what we charged; a mismatch means the
     // notification is not for this transaction and must not confirm it.
-    if (paid && Number(payload.amount) !== Number(payment.amount)) {
+    const notifiedAmount = payload?.order?.amount != null ? Number(payload.order.amount) : null;
+    if (paid && notifiedAmount != null && notifiedAmount !== Number(payment.amount)) {
       console.error(
-        `Duitku callback amount mismatch for ${payment.merchant_order_id}: got ${payload.amount}, expected ${payment.amount}`
+        `DOKU callback amount mismatch for ${payment.merchant_order_id}: got ${notifiedAmount}, expected ${payment.amount}`
       );
       await logWebhook(req, {
         outcome: 'rejected',
-        reason: `amount mismatch (got ${payload.amount}, expected ${payment.amount})`,
+        reason: `amount mismatch (got ${notifiedAmount}, expected ${payment.amount})`,
         merchantOrderId: payment.merchant_order_id,
         payload,
       });
@@ -425,11 +408,13 @@ router.post(
     }
 
     // A valid callback for a payment that is already final changes nothing.
-    // Record it as a duplicate so repeated Duitku retries are visible in the
+    // Record it as a duplicate so repeated DOKU retries are visible in the
     // admin log without being mistaken for a second payment.
     const isDuplicate = payment.status === 'paid' && paid;
 
-    const status = paid ? 'paid' : 'failed';
+    const status = paid ? 'paid' : expired ? 'expired' : 'failed';
+    const cardMasked = payload?.card_payment?.masked_card_number || null;
+    const channel = payload?.channel?.id || null;
 
     await withTransaction(async (client) => {
       // A paid payment is final — a late or duplicate callback must never
@@ -439,11 +424,13 @@ router.post(
       const keepStoredPayload = payment.status === 'paid' && !paid;
       await client.query(
         `update public.payments
-           set status = $1, reference = coalesce($2, reference),
-               callback_payload = case when $5 then callback_payload else $3::jsonb end,
+           set status = $1,
+               doku_channel = coalesce($2, doku_channel),
+               card_masked = coalesce($3, card_masked),
+               callback_payload = case when $6 then callback_payload else $4::jsonb end,
                updated_at = now()
-         where id = $4`,
-        [nextStatus, payload.reference || null, JSON.stringify(payload), payment.id, keepStoredPayload]
+         where id = $5`,
+        [nextStatus, channel, cardMasked, JSON.stringify(payload), payment.id, keepStoredPayload]
       );
 
       if (paid && payment.status !== 'paid') {
@@ -479,27 +466,28 @@ router.post(
 
 /**
  * GET /api/payments/status/:orderId — poll from the payment-result page.
- * Double-checks with Duitku when the callback has not landed yet.
+ * Double-checks with DOKU when the callback has not landed yet.
  */
 router.get(
   '/status/:orderId',
+  rateLimit({ max: 60, windowMs: 10 * 60 * 1000 }),
   asyncHandler(async (req, res) => {
     const payment = await loadPaymentByOrder(cleanString(req.params.orderId, 64));
     if (!payment) throw httpError(404, 'Payment not found');
 
     let remote = null;
-    // Bitcoin is settled outside Duitku; there is no remote status to ask for.
+    // Bitcoin is settled outside DOKU; there is no remote status to ask for.
     const isGatewayPayment = Object.values(PAYMENT_METHODS).includes(payment.payment_method);
 
-    // Duitku rate-limits transactionStatus and can block the merchant for about
-    // an hour, so only ask Duitku when the last remote check is older than the
-    // throttle window. The callback remains the primary source of truth.
+    // DOKU asks us to wait at least 60 seconds after a payment before asking
+    // for the status, and the callback remains the primary source of truth, so
+    // only poll when the last remote check is older than the throttle window.
     const lastChecked = payment.last_checked_at ? new Date(payment.last_checked_at).getTime() : 0;
     const throttleMs = 2 * 60 * 1000;
     const canCheckRemote =
       payment.status === 'pending' &&
       isGatewayPayment &&
-      isDuitkuConfigured() &&
+      isDokuConfigured() &&
       Date.now() - lastChecked > throttleMs;
 
     if (canCheckRemote) {
@@ -509,10 +497,17 @@ router.get(
           `update public.payments set last_checked_at = now() where id = $1`,
           [payment.id]
         );
-        if (remote?.statusCode === '00' && payment.status !== 'paid') {
+
+        const remoteStatus = String(remote?.status || '').toUpperCase();
+        if (remoteStatus === 'SUCCESS' && payment.status !== 'paid') {
           await query(
-            `update public.payments set status = 'paid', updated_at = now() where id = $1`,
-            [payment.id]
+            `update public.payments
+                set status = 'paid',
+                    doku_channel = coalesce($2, doku_channel),
+                    card_masked = coalesce($3, card_masked),
+                    updated_at = now()
+              where id = $1`,
+            [payment.id, remote.channel || null, remote.cardMasked || null]
           );
           await query(
             `update public.booking_requests
@@ -529,19 +524,26 @@ router.get(
           } catch (error) {
             console.error('Post-payment notifications failed:', error.message);
           }
-        } else if (remote?.statusCode === '02' && payment.status === 'pending') {
-          await query(`update public.payments set status = 'failed', updated_at = now() where id = $1`, [payment.id]);
-          payment.status = 'failed';
+        } else if (
+          (remoteStatus === 'FAILED' || remoteStatus === 'EXPIRED' || remoteStatus === 'TIMEOUT') &&
+          payment.status === 'pending'
+        ) {
+          const nextStatus = remoteStatus === 'FAILED' ? 'failed' : 'expired';
+          await query(`update public.payments set status = $1, updated_at = now() where id = $2`, [
+            nextStatus,
+            payment.id,
+          ]);
+          payment.status = nextStatus;
         }
       } catch (error) {
-        console.error('Duitku status check failed:', error.message);
+        console.error('DOKU status check failed:', error.message);
       }
     }
 
     res.json({
       success: true,
       payment: serializePayment(payment),
-      remote: remote ? { statusCode: remote.statusCode, statusMessage: remote.statusMessage } : null,
+      remote: remote ? { status: remote.status, channel: remote.channel } : null,
     });
   })
 );

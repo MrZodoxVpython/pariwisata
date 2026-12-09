@@ -14,12 +14,12 @@ const LABELS = {
   pending: {
     title: 'Payment pending',
     tone: 'pending',
-    text: 'We have not received the confirmation from Duitku yet. If you already paid, this can take a minute — refresh this page. If you have not paid yet, open the payment page again from your confirmation message.',
+    text: 'We have not received the confirmation from DOKU yet. If you already paid, this can take a minute — refresh this page. If you have not paid yet, open the payment page again from your confirmation message.',
   },
   failed: {
     title: 'Payment not completed',
     tone: 'error',
-    text: 'Duitku reported that the payment was not completed. No charge was taken. You can go back and try again with QRIS, ATM Bersama or Bitcoin.',
+    text: 'DOKU reported that the payment was not completed. No charge was taken. You can go back and try again with QRIS, Bank Transfer, Visa / Credit Card or Bitcoin.',
   },
   expired: {
     title: 'Payment expired',
@@ -35,7 +35,8 @@ const LABELS = {
 
 const METHOD_LABELS = {
   qris: 'QRIS',
-  atm_bersama: 'ATM Bersama',
+  atm_bersama: 'Bank Transfer (Virtual Account)',
+  card: 'Visa / Credit Card',
   bitcoin: 'Bitcoin',
 };
 
@@ -93,7 +94,7 @@ export default function PaymentResult() {
   const isBitcoin = payment?.paymentMethod === 'bitcoin';
 
   // While the callback is still in flight, poll a few times — then stop so we
-  // never hammer the status endpoint (Duitku rate-limits it). Bitcoin has no
+  // never hammer the status endpoint (DOKU rate-limits it). Bitcoin has no
   // remote status to ask for, so polling is skipped.
   useEffect(() => {
     if (state.loading || state.error || !payment) return undefined;
@@ -173,12 +174,18 @@ export default function PaymentResult() {
             <div className="summary-card" style={{ maxWidth: 480 }}>
               <div className="summary-line"><span>Reference</span><b>{payment.merchantOrderId}</b></div>
               {payment.reference ? (
-                <div className="summary-line"><span>Duitku reference</span><b>{payment.reference}</b></div>
+                <div className="summary-line"><span>DOKU reference</span><b>{payment.reference}</b></div>
               ) : null}
               <div className="summary-line">
                 <span>Method</span>
                 <b>{METHOD_LABELS[payment.paymentMethod] || payment.paymentMethod}</b>
               </div>
+              {payment.channel ? (
+                <div className="summary-line"><span>Channel</span><b>{payment.channel}</b></div>
+              ) : null}
+              {payment.cardMasked ? (
+                <div className="summary-line"><span>Card</span><b>{payment.cardMasked}</b></div>
+              ) : null}
               <div className="summary-line"><span>Amount</span><b>{formatMoney(payment.amount, currency)}</b></div>
               <div className="summary-line"><span>Status</span><b style={{ color: payment.status === 'paid' ? '#0E7C4A' : undefined }}>{payment.status}</b></div>
             </div>

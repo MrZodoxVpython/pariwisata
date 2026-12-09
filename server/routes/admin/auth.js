@@ -9,7 +9,7 @@ import {
   verifyPassword,
 } from '../../lib/auth.js';
 import { requireAdmin } from '../../middleware/admin.js';
-import { clearLoginFailures, loginRateLimit, recordLoginFailure } from '../../middleware/loginRateLimit.js';
+import { clearLoginFailures, loginRateLimit } from '../../middleware/loginRateLimit.js';
 import { writeAudit } from '../../lib/audit.js';
 
 const router = Router();
@@ -37,11 +37,11 @@ router.post(
     const user = rows[0];
 
     if (!user || !user.active || !(await verifyPassword(password, user.password_hash))) {
-      recordLoginFailure(req, email);
+      // The attempt was already counted by `loginRateLimit` before this check.
       throw httpError(401, 'Email or password is incorrect.');
     }
 
-    clearLoginFailures(req, email);
+    await clearLoginFailures(req, email);
     await query('update public.admin_users set last_login_at = now() where id = $1', [user.id]);
 
     req.admin = user;

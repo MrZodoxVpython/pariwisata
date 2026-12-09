@@ -202,11 +202,16 @@ do $$
 declare
   t text;
 begin
-  foreach t in array array[
-    'site_settings', 'tours', 'pickups', 'reviews', 'guides', 'gallery',
-    'articles', 'faqs', 'policies', 'quiz_questions', 'booking_requests',
-    'contact_messages'
-  ]
+  -- Hardening pass: every table in public, not a hard-coded list, so a table
+  -- added by a later migration can never silently stay exposed to anon.
+  for t in
+    select c.relname
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relkind = 'r'
+      and c.relname not like 'pg_%'
+      and c.relname not like '\_%'
   loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on table public.%I from anon, authenticated', t);
@@ -214,3 +219,6 @@ begin
 end $$;
 
 revoke all on all sequences in schema public from anon, authenticated;
+
+alter default privileges in schema public revoke all on tables from anon, authenticated;
+alter default privileges in schema public revoke all on sequences from anon, authenticated;

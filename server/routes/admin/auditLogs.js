@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { query } from '../../lib/db.js';
-import { asyncHandler, cleanString } from '../../lib/http.js';
+import { asyncHandler, cleanString, isCalendarDate } from '../../lib/http.js';
 
 const router = Router();
 
@@ -30,11 +30,11 @@ router.get(
       params.push(`%${actor}%`);
       clauses.push(`actor_email ilike $${params.length}`);
     }
-    if (/^\d{4}-\d{2}-\d{2}$/.test(from)) {
+    if (isCalendarDate(from)) {
       params.push(from);
       clauses.push(`created_at >= $${params.length}::date`);
     }
-    if (/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+    if (isCalendarDate(to)) {
       params.push(to);
       clauses.push(`created_at < ($${params.length}::date + interval '1 day')`);
     }

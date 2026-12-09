@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { query } from '../lib/db.js';
-import { asyncHandler, httpError, isEmail, cleanString } from '../lib/http.js';
+import { asyncHandler, httpError, isEmail, cleanString, isCalendarDate } from '../lib/http.js';
 import { serializeContactMessage } from '../lib/serializers.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 import { requireAdmin } from '../middleware/admin.js';
@@ -27,7 +27,7 @@ router.post(
     if (!whatsapp || whatsapp.replace(/\D/g, '').length < 7) {
       errors.push({ field: 'whatsapp', message: 'A valid WhatsApp number is required' });
     }
-    if (preferredDate && !/^\d{4}-\d{2}-\d{2}$/.test(preferredDate)) {
+    if (preferredDate && !isCalendarDate(preferredDate)) {
       errors.push({ field: 'preferredDate', message: 'Date is not valid' });
     }
     if (people !== null && (!Number.isInteger(people) || people < 1 || people > 50)) {

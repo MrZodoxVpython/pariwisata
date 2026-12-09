@@ -33,8 +33,11 @@ export default function About() {
       <section className="page-section">
         <div className="wrap split">
           <div className="media-stack">
-            <img className="media-main" src="/assets/tours/samba.webp" width="934" height="1400" alt="A canyoning guide rappelling down a tall jungle waterfall in Bali" loading="lazy" style={{ objectPosition: 'center 20%' }} />
-            <img className="media-secondary" src="https://images.pexels.com/photos/4534200/pexels-photo-4534200.jpeg?auto=compress&cs=tinysrgb&w=800" width="800" height="600" alt="A canyoning guide rappelling beside a waterfall" loading="lazy" />
+            <picture>
+              <source type="image/avif" srcSet="/assets/tours/samba-400.avif 400w, /assets/tours/samba-800.avif 800w, /assets/tours/samba-1200.avif 1200w" sizes="(max-width: 700px) 100vw, 45vw" />
+              <img className="media-main" src="/assets/tours/samba-800.webp" srcSet="/assets/tours/samba-400.webp 400w, /assets/tours/samba-800.webp 800w, /assets/tours/samba-1200.webp 1200w" sizes="(max-width: 700px) 100vw, 45vw" width="934" height="1400" alt="A canyoning guide rappelling down a tall jungle waterfall in Bali" loading="lazy" decoding="async" style={{ objectPosition: 'center 20%' }} />
+            </picture>
+            <img className="media-secondary" src="https://images.pexels.com/photos/4534200/pexels-photo-4534200.jpeg?auto=compress&cs=tinysrgb&w=800" srcSet="https://images.pexels.com/photos/4534200/pexels-photo-4534200.jpeg?auto=compress&cs=tinysrgb&w=400 400w, https://images.pexels.com/photos/4534200/pexels-photo-4534200.jpeg?auto=compress&cs=tinysrgb&w=800 800w, https://images.pexels.com/photos/4534200/pexels-photo-4534200.jpeg?auto=compress&cs=tinysrgb&w=1200 1200w" sizes="(max-width: 700px) 100vw, 45vw" width="800" height="600" alt="A canyoning guide rappelling beside a waterfall" loading="lazy" />
             <div className="stat-float"><span className="stars" aria-hidden="true">★★★★★</span><strong>{formatRating(rating.rating)}/5</strong><span>{`from ${rating.count} guest reviews`}</span></div>
           </div>
           <div className="why-copy">
@@ -66,7 +69,7 @@ export default function About() {
           <div className="guide-grid">
             {guides.map((guide) => (
               <article className="guide-card" key={guide.id || guide.name}>
-                <span className="guide-avatar" style={{ background: guide.color }} aria-hidden="true">{guide.initials}</span>
+                <span className="guide-avatar" style={{ background: guide.color }} aria-hidden="true"><span>{guide.initials}</span></span>
                 <div>
                   <b>{guide.name}</b>
                   <small>{guide.role} · {guide.years}</small>

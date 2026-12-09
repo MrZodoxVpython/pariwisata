@@ -4,3 +4,5 @@ Allow: /
 # Review content is delivered through the API and must not be crawled.
 # Required by the Tripadvisor Review Implementation Policy.
 Disallow: /api/
+
+Sitemap: https://canyoningbali.com/sitemap.xml

@@ -16,8 +16,8 @@ export const TOURS = [
     group: 'Max 15 guests',
     dailyCapacity: 15,
     price: 1750000,
-    image: 'assets/tours/egar.webp',
-    galleryIds: ['assets/tours/egar.webp', '5741502', '4534200'],
+    image: 'assets/tours/egar-1200.webp',
+    galleryIds: ['assets/tours/egar-1200.webp', '5741502', '4534200'],
     bestFor: 'First-timers, couples & families with teens',
     long: 'Egar is our signature beginner canyon: a gentle introduction with just enough adrenaline. Expect short rappels, fun natural slides and plenty of time to enjoy the jungle.',
     itinerary: [
@@ -51,8 +51,8 @@ export const TOURS = [
     group: 'Max 15 guests',
     dailyCapacity: 15,
     price: 2150000,
-    image: 'assets/tours/maboya.webp',
-    galleryIds: ['assets/tours/maboya.webp', '13038113', '931007'],
+    image: 'assets/tours/maboya-1200.webp',
+    galleryIds: ['assets/tours/maboya-1200.webp', '13038113', '931007'],
     bestFor: 'Nature lovers, couples & families',
     long: 'Maboya is the canyon for travellers who want the scenery as much as the adrenaline. Lush walls, hidden waterfalls and calm pools make it a beautiful introduction to Bali’s hidden canyons.',
     itinerary: [
@@ -86,8 +86,8 @@ export const TOURS = [
     group: 'Max 6 guests',
     dailyCapacity: 6,
     price: 2750000,
-    image: 'assets/tours/samba.webp',
-    galleryIds: ['assets/tours/samba.webp', '34997124', '5272925'],
+    image: 'assets/tours/samba-1200.webp',
+    galleryIds: ['assets/tours/samba-1200.webp', '34997124', '5272925'],
     bestFor: 'Confident swimmers & adventure seekers',
     long: 'Samba is a step up: deeper water, bigger rappels and a more remote feeling. You do not need technical canyoning experience, but you should be a comfortable swimmer and happy with heights.',
     itinerary: [
@@ -121,8 +121,8 @@ export const TOURS = [
     group: 'Max 6 guests',
     dailyCapacity: 6,
     price: 3000000,
-    image: 'assets/tours/aling.webp',
-    galleryIds: ['assets/tours/aling.webp', '34997046', '5815244'],
+    image: 'assets/tours/aling-1200.webp',
+    galleryIds: ['assets/tours/aling-1200.webp', '34997046', '5815244'],
     bestFor: 'Experienced adventurers & private groups',
     long: 'Aling is our most demanding day out. Expect long rappels, cave-like sections, bigger jumps and a real sense of remoteness. It is suitable for confident swimmers with previous outdoor adventure experience.',
     itinerary: [

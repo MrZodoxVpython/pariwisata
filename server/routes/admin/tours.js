@@ -101,7 +101,7 @@ function readTourInput(body, { partial = false } = {}) {
     if (data.min_age === undefined) data.min_age = 8;
     if (data.max_weight === undefined) data.max_weight = 120;
     if (data.price === undefined) data.price = 0;
-    if (data.image === undefined || !data.image) data.image = '/assets/tours/aling.webp';
+    if (data.image === undefined || !data.image) data.image = '/assets/tours/aling-1200.webp';
     if (data.itinerary === undefined) data.itinerary = [];
     if (data.inclusions === undefined) data.inclusions = [];
     if (data.exclusions === undefined) data.exclusions = [];

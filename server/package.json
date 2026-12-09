@@ -7,16 +7,20 @@
   "scripts": {
     "dev": "node --watch index.js",
     "start": "node index.js",
+    "test": "node --test test/*.test.js && node lib/rating.selfcheck.mjs && node lib/googleReviews.selfcheck.mjs && node lib/tripadvisorReviews.selfcheck.mjs",
+    "test:unit": "node --test test/*.test.js",
+    "test:selfcheck": "node lib/rating.selfcheck.mjs && node lib/googleReviews.selfcheck.mjs && node lib/tripadvisorReviews.selfcheck.mjs",
     "db:setup": "node db/setup.js",
     "db:migrate": "node db/migrate.js",
     "db:seed": "node db/setup.js --force"
   },
   "engines": {
-    "node": "20.x"
+    "node": ">=22"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",
     "bcryptjs": "^3.0.3",
+    "compression": "^1.8.2",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
@@ -24,6 +28,6 @@
     "jsonwebtoken": "^9.0.3",
     "morgan": "^1.10.0",
     "pg": "^8.13.1",
-    "sanitize-html": "2.17.1"
+    "sanitize-html": "^2.18.2"
   }
 }

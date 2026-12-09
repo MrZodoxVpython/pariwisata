@@ -1,3 +1,4 @@
+import '../styles/admin.css';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './AuthContext';
 import AdminLayout from './AdminLayout';

@@ -1,8 +1,8 @@
 # Payment Operations — Catatan Penting
 
 > Dokumen ini mencatat apa yang **sudah** dan **belum** beres di integrasi pembayaran
-> Duitku (QRIS + ATM Bersama), apa yang diubah pada hardening 013, dan cara
-> memverifikasinya. Baca ini sebelum mengklaim "payment sudah beres" ke client.
+> DOKU (QRIS + Virtual Account + Credit Card), apa yang diubah pada hardening 013, dan
+> cara memverifikasinya. Baca ini sebelum mengklaim "payment sudah beres" ke client.
 
 Terakhir diperbarui: 2026-12-07
 
@@ -42,12 +42,12 @@ jejak untuk forensik. Sekarang **setiap** callback dicatat:
 
 Kolom: `provider`, `merchant_order_id`, `outcome`, `reason`, `payload` (jsonb), `ip`,
 `created_at`. Penulisan bersifat *fire-and-forget* — gagal mencatat log tidak pernah
-mengubah respons HTTP ke Duitku (`logWebhook()` di `server/routes/payments.js`).
+mengubah respons HTTP ke DOKU (`logWebhook()` di `server/routes/payments.js`).
 
-> ⚠️ **`rejected` bukan berarti uang tidak masuk.** Kalau Duitku mengirim ulang
-> callback yang sama dan signature kita benar, hasilnya `accepted`. Kalau `rejected`
+> ⚠️ **`rejected` bukan berarti uang tidak masuk.** Kalau DOKU mengirim ulang
+> notifikasi yang sama dan signature kita benar, hasilnya `accepted`. Kalau `rejected`
 > terus muncul untuk order yang user klaim sudah bayar, cek `reason` dulu — biasanya
-> `DUITKU_API_KEY`/`DUITKU_MERCHANT_CODE` di server berbeda dari yang dipakai Duitku.
+> `DOKU_SECRET_KEY`/`DOKU_CLIENT_ID` di server berbeda dari yang dipakai DOKU.
 
 ### 2.2 Kolom `payments.expires_at` + job expiry
 
@@ -56,7 +56,8 @@ halaman `/payment-result` menampilkan "pending" berhari-hari padahal transaksi s
 
 Sekarang:
 
-- `expires_at` diisi saat transaksi dibuat (`now() + DUITKU_EXPIRY_MINUTES`).
+- `expires_at` diisi saat transaksi dibuat (`now() + DOKU_EXPIRY_MINUTES`, atau dari
+  `payment.expired_date` yang dikembalikan DOKU).
 - `expireStalePayments()` (di `server/lib/notifications.js`) mengubah `pending` yang
   lewat `expires_at` menjadi `expired`, lalu meng-queue email `payment_expired` ke guest.
 - Idempoten: hanya menyentuh baris yang masih `pending` dan sudah lewat waktu.
@@ -98,15 +99,16 @@ masuk menu **Operations → Payments** (role owner/manager).
 | `GET /api/admin/payments` | Daftar payment + filter status/pencarian + total (collected/paid/pending/expired/failed) |
 | `GET /api/admin/payments/webhooks` | Log callback terbaru, filter `outcome` |
 | `GET /api/admin/payments/:id` | Detail + riwayat callback + payload tersimpan |
-| `POST /api/admin/payments/:id/recheck` | Tanya status otoritatif ke Duitku, update lokal, tulis audit (ditolak untuk Bitcoin) |
+| `POST /api/admin/payments/:id/recheck` | Tanya status otoritatif ke DOKU, update lokal, tulis audit (ditolak untuk Bitcoin) |
 | `POST /api/admin/payments/:id/mark-paid` | Konfirmasi manual invoice Bitcoin: `paid` + booking `confirmed` + notifikasi + Sheet |
 | `POST /api/admin/payments/expire-stale` | Jalankan sweep expiry manual |
 
-`recheck` memetakan `statusCode`: `00` → `paid` (+ booking `confirmed`), `02` → `expired`.
+`recheck` memetakan `transaction.status`: `SUCCESS` → `paid` (+ booking `confirmed`),
+`FAILED` → `failed`, `EXPIRED`/`TIMEOUT` → `expired`, `PENDING`/`REDIRECT` → tetap `pending`.
 
 ### 2.6 Bitcoin — settlement manual
 
-Duitku tidak punya channel Bitcoin, jadi Bitcoin berada di luar gateway: server
+DOKU tidak punya channel Bitcoin, jadi Bitcoin berada di luar gateway: server
 menerbitkan invoice (alamat + nominal BTC dikunci pada kurs saat itu) dan admin
 mengonfirmasi sendiri.
 
@@ -118,7 +120,7 @@ mengonfirmasi sendiri.
   txid hanya bukti tambahan — **tidak** menandai lunas.
 - Admin menekan **Mark paid** di **Admin → Payments** setelah verifikasi on-chain.
 - Efek samping `paid` dipusatkan di `server/lib/paymentConfirm.js`
-  (`notifyPaidBooking`), dipakai bersama callback Duitku, recheck admin, dan Mark paid.
+  (`notifyPaidBooking`), dipakai bersama callback DOKU, recheck admin, dan Mark paid.
 
 > Alur lengkap, kurs, dan troubleshooting: [`PROVIDERS.md` §5b](PROVIDERS.md#5b-bitcoin--settlement-manual).
 
@@ -130,8 +132,9 @@ mengonfirmasi sendiri.
 
 ```bash
 cd server
-npm run db:migrate   # pastikan 013 masuk
+npm run db:migrate   # pastikan 013 dan 020 masuk
 node --check routes/payments.js && node --check routes/admin/payments.js
+node scripts/probe-doku.mjs   # opsional: cek kredensial DOKU + environment
 ```
 
 Lalu di admin panel: **Payments** harus muncul, dan tab **Callback log** terisi setelah
@@ -139,15 +142,18 @@ ada callback.
 
 ### 3.2 Simulasi callback bertanda tangan (paling andal)
 
-Butuh `DUITKU_API_KEY` **dan** `DUITKU_MERCHANT_CODE` yang sama dengan yang dipakai
-Duitku. Signature v2:
+Butuh `DOKU_SECRET_KEY` **dan** `DOKU_CLIENT_ID` yang sama dengan yang dipakai
+DOKU. Signature:
 
 ```
-HMAC_SHA256(apiKey, merchantCode + amount + merchantOrderId + reference
-                    + paymentCode + resultCode + publisherOrderId)
+digest    = base64(sha256(rawJsonBody))
+stringToSign =
+  "Client-Id:<id>\nRequest-Id:<uuid>\nRequest-Timestamp:<iso8601>\n"
+  "Request-Target:<path>\nDigest:<digest>"
+signature = "HMACSHA256=" + base64(hmacSha256(stringToSign, secretKey))
 ```
 
-Hasil uji lokal yang sudah dilakukan (kredensial uji `D0000`):
+Hasil uji lokal (kredensial uji):
 
 ```
 callback     -> 200 OK
@@ -161,28 +167,25 @@ Kasus negatif yang juga lulus: signature salah → `400 Bad Signature` + tercata
 `rejected`; amount mismatch → `400 Amount Mismatch` + `rejected`; callback gagal yang
 datang telat tidak menurunkan status `paid`.
 
-> Catatan penting: `verifyCallback()` mengembalikan `false` bila
-> `DUITKU_MERCHANT_CODE` kosong. Jadi uji callback di mesin lokal **wajib** menyuntik
-> merchant code, mis. `DUITKU_MERCHANT_CODE=D0000 node ...`.
+> Catatan penting: `verifyNotification()` mengembalikan `false` bila
+> `DOKU_SECRET_KEY` kosong. Jadi uji callback di mesin lokal **wajib** menyuntik
+> secret key, mis. `DOKU_SECRET_KEY=test-secret node ...`.
 
 ### 3.3 Kenapa tidak perlu scan e-wallet asli
 
-QRIS dari Duitku **sandbox** tidak bisa dibayar dengan GoPay/OVO/DANA/ShopeePay asli —
+QRIS dari DOKU **sandbox** tidak bisa dibayar dengan GoPay/OVO/DANA/ShopeePay asli —
 issuer-nya milik sandbox, aplikasi asli akan menolak atau tidak pernah settlement.
 Scan beneran baru relevan di **production**.
 
 Urutan pengujian yang lazim dipakai:
 
 1. **Simulasi callback** (wajib) — menguji signature, amount match, idempotensi, notifikasi.
-2. **ATM Bersama demo page** — callback **asli** dari Duitku tanpa app. Buat payment
-   `atm_bersama` → dapat `vaNumber` → bayar di
-   `https://sandbox.duitku.com/payment/demo/demosuccesstransaction.aspx` → cek status.
-   Ini memvalidasi bahwa Duitku benar-benar bisa menghubungi URL Vercel kita
-   (HTTPS, whitelist IP, retry).
+2. **Halaman checkout DOKU sandbox** — notifikasi **asli** dari DOKU tanpa app. Buat
+   payment `atm_bersama` atau `qris` → buka `paymentUrl` → selesaikan lewat simulator di
+   halaman itu → cek status. Ini memvalidasi bahwa DOKU benar-benar bisa menghubungi URL
+   Vercel kita (HTTPS, retry).
 3. **Production nominal kecil (Rp 1.000–10.000)** sekali saat mau go-live, scan pakai
    e-wallet sendiri, lalu refund manual.
-4. **APK staging Duitku** — lewati; ribet dan channel `SQ` (Nusapay) justru tidak aktif
-   di project ini.
 
 ---
 
@@ -192,18 +195,18 @@ Urutan pengujian yang lazim dipakai:
 |---|---|---|
 | 1 | Isi `RESEND_API_KEY` dan `FONNTE_TOKEN` di env produksi | Tanpa ini semua notifikasi (termasuk ke guest) hanya menumpuk `queued` dan tidak pernah terkirim. `FONNTE_TOKEN` opsional — lihat §7 |
 | 2 | Set `CRON_SECRET` di Vercel | Tanpa secret, endpoint dispatch jatuh ke jalur admin-auth → cron harian kena 401 |
-| 3 | Verifikasi `DUITKU_MERCHANT_CODE` produksi terdaftar di dashboard Duitku | Signature callback hanya valid bila merchant code + API key sama |
-| 4 | Daftarkan callback URL `{APP_BASE_URL}/api/payments/callback` di portal Duitku | Kalau belum, tidak ada callback yang dikirim |
+| 3 | Verifikasi `DOKU_CLIENT_ID` produksi terdaftar di Back Office DOKU | Signature hanya valid bila Client-Id + Secret Key sama |
+| 4 | Daftarkan notification URL `{APP_BASE_URL}/api/payments/callback` di Back Office DOKU | Kalau belum, tidak ada notifikasi yang dikirim (checkout juga mengirim `override_notification_url`) |
 | 5 | Deploy `Code.gs` + set `SHEET_WEBHOOK_URL` / `SHEET_WEBHOOK_SECRET` | Kode integrasi Sheets **sudah ada** (§8), tapi belum aktif sampai Web App di-deploy dan env diisi |
 
 ### Hal yang sengaja belum dibuat
 
-- **Refund otomatis** — Duitku refund dilakukan manual lewat dashboard. Halaman admin
+- **Refund otomatis** — DOKU refund dilakukan manual lewat Back Office. Halaman admin
   hanya bisa `recheck` dan `expire`.
 - **Rekonsiliasi harian** — belum ada job yang membandingkan semua payment `pending`
   dengan `checkTransaction`. Kalau perlu, tambahkan cron yang memanggil `recheck` massal
-  (perhatikan rate limit Duitku: `transactionStatus` bisa memblokir merchant ~1 jam bila
-  dipanggil terlalu sering — lihat throttle 2 menit di `/api/payments/status/:orderId`).
+  (perhatikan rate limit DOKU: jangan panggil status endpoint terlalu sering — lihat
+  throttle 2 menit di `/api/payments/status/:orderId`).
 - **Sinkronisasi dua arah ke Sheets** — hanya satu arah (DB → Sheet). Edit di Sheet tidak
   mengubah database. Ini disengaja: Sheet adalah salinan untuk client, bukan sumber kebenaran.
 
@@ -213,7 +216,8 @@ Urutan pengujian yang lazim dipakai:
 
 | File | Peran |
 |---|---|
-| `server/lib/duitku.js` | `createTransaction`, `checkTransaction`, `verifyCallback`, `callbackSignature`, auto-fallback channel QRIS |
+| `server/lib/doku.js` | `createCheckout`, `checkTransaction`, `verifyNotification`, `digest`/`signature`, daftar channel Virtual Account |
+| `server/scripts/probe-doku.mjs` | Probe kredensial: memastikan Client-Id + Secret Key valid dan cocok dengan `DOKU_MODE` |
 | `server/routes/payments.js` | Buat payment, callback + `logWebhook`, status polling, hook export Sheet |
 | `server/lib/notifications.js` | Template, `dispatchQueued`, `queueReminders`, `expireStalePayments` |
 | `server/lib/sheets.js` | `enqueueSheetExport`, `dispatchSheetExports`, `buildSheetRow` |
@@ -222,20 +226,24 @@ Urutan pengujian yang lazim dipakai:
 | `client/src/admin/pages/Payments.jsx` | Halaman admin Payments, Callback log, Sheet sync |
 | `server/db/migrations/013_payment_ops.sql` | `webhook_logs`, `payments.expires_at`, switch notif customer |
 | `server/db/migrations/014_sheet_exports.sql` | Tabel antrian `sheet_exports` |
+| `server/db/migrations/020_doku_payments.sql` | `payments.provider`, `doku_token_id`, `card_masked`, `doku_channel` |
 | `docs/google-apps-script/Code.gs` | Skrip Apps Script siap tempel (penerima baris Sheet) |
 | `vercel.json` | Cron harian `0 3 * * *` (batas Vercel Hobby); konfirmasi guest dikirim langsung dari callback |
 
 ---
 
-## 6. Catatan channel QRIS (kasus sebelumnya)
+## 6. Catatan channel (kasus sebelumnya — Duitku)
 
-- `DUITKU_QRIS_METHOD=SQ` (Nusapay) **tidak aktif** di project Duitku ini, sehingga
+> Riwayat: sebelum migrasi ke DOKU, gateway yang dipakai adalah Duitku. Bagian ini
+> dipertahankan sebagai catatan historis; kode Duitku sudah dihapus.
+
+- `DUITKU_QRIS_METHOD=SQ` (Nusapay) **tidak aktif** di project Duitku saat itu, sehingga
   transaksi QRIS gagal. Kredensial merchant code + API key ternyata benar.
-- Perbaikan: `resolvePaymentCode()` melakukan auto-fallback
-  `SQ → SP (ShopeePay) → NQ (Nobu)`, dan `createTransaction` mengembalikan `paymentCode`
-  + `fellBackFrom` supaya terlihat di log kalau fallback terjadi.
+- Perbaikan: auto-fallback `SQ → SP (ShopeePay) → NQ (Nobu)`.
 - Pembayaran QRIS sandbox yang berhasil: `CB-MXC2667Q47` (Rp 875.000) via **SP**.
-- Jangan mengandalkan `SQ` selama channel itu belum diaktifkan di portal Duitku.
+
+Saat ini semua channel (QRIS, Virtual Account, Credit Card) ditangani DOKU Checkout,
+jadi fallback channel manual tidak lagi diperlukan.
 
 ---
 
@@ -266,7 +274,7 @@ WhatsApp Cloud API (Meta) — perlu verifikasi bisnis dan template yang di-appro
 
 ### Alur
 
-1. Payment jadi `paid` (callback Duitku **atau** tombol `Recheck` di admin) →
+1. Payment jadi `paid` (notifikasi DOKU **atau** tombol `Recheck` di admin) →
    `enqueueSheetExport()` menulis satu baris ke `public.sheet_exports`.
 2. Baris itu langsung dikirim (`dispatchSheetExports(1, { ids })`) ke Apps Script Web App.
 3. Kalau gagal → tetap `queued`, `attempts` naik. Cron harian dan tombol
@@ -414,4 +422,4 @@ Dua pilihan:
 
 **Dispatch queue yang menghasilkan `0 row(s) sent, 0 failed` itu normal** kalau belum ada
 payment berstatus `paid` — antrean memang kosong. Baris hanya dibuat saat payment jadi
-`paid`. Untuk membuktikan end-to-end, buat satu transaksi sandbox Duitku lalu selesaikan.
+`paid`. Untuk membuktikan end-to-end, buat satu transaksi sandbox DOKU lalu selesaikan.

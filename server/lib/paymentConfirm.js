@@ -8,7 +8,7 @@ import { enqueueSheetExport, dispatchSheetExports } from './sheets.js';
  *   - tell the owner and the guest
  *   - mirror the order into the Google Sheet
  *
- * Shared by the Duitku callback, the admin recheck and the manual Bitcoin
+ * Shared by the DOKU callback, the admin recheck and the manual Bitcoin
  * "mark paid" action, so all three produce identical side effects.
  */
 export async function notifyPaidBooking(payment) {

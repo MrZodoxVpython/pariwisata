@@ -137,7 +137,7 @@ export default function ImagePicker({ value = '', onChange, label = 'Image' }) {
 
         {tab === 'url' ? (
           <div className="admin-upload-panel">
-            <p className="admin-muted">Paste an image URL, a Pexels photo id, or a local path such as /assets/tours/egar.webp.</p>
+            <p className="admin-muted">Paste an image URL, a Pexels photo id, or a local path such as /assets/tours/egar-1200.webp.</p>
             <div className="admin-inline">
               <input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://…" />
               <button type="button" className="admin-btn primary" onClick={() => url && choose(url)}>

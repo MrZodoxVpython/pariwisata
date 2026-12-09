@@ -36,7 +36,8 @@ export function sheetsConfigured() {
 /** Human-readable payment method for the Method column. */
 export function paymentMethodLabel(method) {
   if (method === 'qris') return 'QRIS';
-  if (method === 'atm_bersama') return 'ATM Bersama';
+  if (method === 'atm_bersama') return 'Bank Transfer (Virtual Account)';
+  if (method === 'card') return 'Visa / Credit Card';
   if (method === 'bitcoin') return 'Bitcoin';
   return method || '';
 }

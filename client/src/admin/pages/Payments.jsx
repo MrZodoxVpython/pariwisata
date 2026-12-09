@@ -13,7 +13,8 @@ const SHEET_STATUSES = ['', 'queued', 'sent', 'failed', 'skipped'];
 
 const METHOD_LABELS = {
   qris: 'QRIS',
-  atm_bersama: 'ATM Bersama',
+  atm_bersama: 'Bank Transfer (Virtual Account)',
+  card: 'Visa / Credit Card',
   bitcoin: 'Bitcoin',
 };
 
@@ -156,7 +157,7 @@ export default function Payments() {
       setNotice(
         payload.changed
           ? `Status updated to ${payload.payment.status}.`
-          : `No change. Duitku reports: ${payload.remote?.statusMessage || 'unchanged'}.`
+          : `No change. DOKU reports: ${payload.remote?.status || 'unchanged'}.`
       );
       loadPayments();
     } catch (err) {
@@ -255,7 +256,7 @@ export default function Payments() {
     <>
       <PageHeader
         title="Payments"
-        subtitle="Duitku transactions and the raw callback log. Recheck asks Duitku for the authoritative status when a callback never arrived."
+        subtitle="DOKU transactions and the raw callback log. Recheck asks DOKU for the authoritative status when a callback never arrived."
         actions={
           <>
             <button type="button" className="admin-btn ghost" onClick={refreshCurrent}>
@@ -398,6 +399,12 @@ export default function Payments() {
             <p><strong>Amount:</strong> {formatMoney(detail.payment.amount)}</p>
             <p><strong>Method:</strong> {methodLabel(detail.payment.paymentMethod)}</p>
             <p><strong>Status:</strong> <StatusBadge status={detail.payment.status} /></p>
+            {detail.payment.channel ? (
+              <p><strong>Channel:</strong> <code className="admin-code">{detail.payment.channel}</code></p>
+            ) : null}
+            {detail.payment.cardMasked ? (
+              <p><strong>Card:</strong> <code className="admin-code">{detail.payment.cardMasked}</code></p>
+            ) : null}
             <p><strong>Guest:</strong> {detail.payment.bookingName || '—'} · {detail.payment.bookingTour || '—'}</p>
             <p><strong>Booking status:</strong> {detail.payment.bookingStatus || '—'}</p>
 
@@ -431,7 +438,7 @@ export default function Payments() {
               </>
             ) : null}
 
-            {/* The VA number and the Duitku link are the only way to settle a
+            {/* The VA number and the DOKU link are the only way to settle a
                 sandbox transaction by hand, so they must be visible here. */}
             {detail.payment.vaNumber ? (
               <p>
@@ -441,7 +448,7 @@ export default function Payments() {
             ) : null}
             {detail.payment.paymentUrl ? (
               <p>
-                <strong>Duitku page:</strong>{' '}
+                <strong>DOKU page:</strong>{' '}
                 <a href={detail.payment.paymentUrl} target="_blank" rel="noreferrer">
                   open payment page
                 </a>

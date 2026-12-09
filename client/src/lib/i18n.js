@@ -1,4 +1,15 @@
-import { ZH_DICTIONARY } from './i18n.zh.js';
+// The Chinese dictionary is ~36 KB of source (14 KB gzipped) and is only needed
+// by the handful of visitors who switch to 中文. It is loaded on demand by
+// <LanguageTranslator> so it never lands in the initial bundle.
+let ZH_DICTIONARY = null;
+
+export function setZhDictionary(dictionary) {
+  ZH_DICTIONARY = dictionary;
+}
+
+export function hasZhDictionary() {
+  return Boolean(ZH_DICTIONARY);
+}
 
 // -----------------------------------------------------------------------------
 // Lightweight English -> Indonesian dictionary for the public website UI.
@@ -21,6 +32,9 @@ export const ID_DICTIONARY = {
   'Mobile navigation': 'Navigasi seluler',
   'Dismiss announcement': 'Tutup pengumuman',
   'Toggle dark mode': 'Ubah mode gelap',
+  'Switch to light mode': 'Ganti ke mode terang',
+  'Switch to dark mode': 'Ganti ke mode gelap',
+  'Change language': 'Ganti bahasa',
   'Display currency': 'Mata uang tampilan',
   'Switch to Indonesian': 'Ganti ke bahasa Indonesia',
   'Switch to English': 'Ganti ke bahasa Inggris',
@@ -341,7 +355,7 @@ export const ID_DICTIONARY = {
   // ---- Booking dialog ----
   'Book your adventure': 'Pesan petualanganmu',
   'Card, bank transfer or QRIS. Complete your booking in three steps.': 'Kartu, transfer bank, atau QRIS. Selesaikan pesananmu dalam tiga langkah.',
-  'QRIS, ATM Bersama or Bitcoin. Complete your booking in three steps.': 'QRIS, ATM Bersama, atau Bitcoin. Selesaikan pesananmu dalam tiga langkah.',
+  'QRIS, Bank Transfer, Visa / Credit Card or Bitcoin. Complete your booking in three steps.': 'QRIS, Transfer Bank, Visa / Kartu Kredit, atau Bitcoin. Selesaikan pesananmu dalam tiga langkah.',
   'Booking steps': 'Langkah pemesanan',
   'Trip': 'Perjalanan',
   'Payment': 'Pembayaran',
@@ -425,12 +439,14 @@ export const ID_DICTIONARY = {
   'Close booking form': 'Tutup form pemesanan',
   'Payment amount': 'Jumlah pembayaran',
   'Payment method': 'Metode pembayaran',
-  'ATM Bersama': 'ATM Bersama',
+  'Bank Transfer (Virtual Account)': 'Transfer Bank (Virtual Account)',
+  'Visa / Credit Card': 'Visa / Kartu Kredit',
   'Bitcoin': 'Bitcoin',
-  'You will be redirected to the secure Duitku page to scan a QRIS code with any bank or e-wallet app.': 'Kamu akan diarahkan ke halaman Duitku yang aman untuk memindai kode QRIS dengan aplikasi bank atau e-wallet apa pun.',
-  'You will be redirected to the secure Duitku page to get an ATM Bersama virtual account number.': 'Kamu akan diarahkan ke halaman Duitku yang aman untuk mendapatkan nomor virtual account ATM Bersama.',
+  'You will be redirected to the secure DOKU page to scan a QRIS code with any bank or e-wallet app.': 'Kamu akan diarahkan ke halaman DOKU yang aman untuk memindai kode QRIS dengan aplikasi bank atau e-wallet apa pun.',
+  'You will be redirected to the secure DOKU page to get a virtual account number for one of the supported banks.': 'Kamu akan diarahkan ke halaman DOKU yang aman untuk mendapatkan nomor virtual account dari salah satu bank yang didukung.',
+  'You will be redirected to the secure DOKU page to pay with Visa, Mastercard or another credit card.': 'Kamu akan diarahkan ke halaman DOKU yang aman untuk membayar dengan Visa, Mastercard, atau kartu kredit lainnya.',
   'You will receive a Bitcoin invoice with an address and the exact BTC amount. Send the transfer, then confirm it on the next page.': 'Kamu akan menerima invoice Bitcoin berisi alamat dan jumlah BTC yang tepat. Kirim transfernya, lalu konfirmasi di halaman berikutnya.',
-  'Payments are processed securely by Duitku. Your payment details are never stored on our servers.': 'Pembayaran diproses dengan aman oleh Duitku. Data pembayaranmu tidak pernah disimpan di server kami.',
+  'Payments are processed securely by DOKU. Your payment details are never stored on our servers.': 'Pembayaran diproses dengan aman oleh DOKU. Data pembayaranmu tidak pernah disimpan di server kami.',
   'Bitcoin is settled on-chain. The rate is locked for this invoice, and the team confirms your transfer once it is visible on the network.': 'Bitcoin diselesaikan on-chain. Kurs dikunci untuk invoice ini, dan tim mengonfirmasi transfermu setelah terlihat di jaringan.',
 
   // Booking validation messages

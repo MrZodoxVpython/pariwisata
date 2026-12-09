@@ -13,7 +13,6 @@ const navLinks = [
   { section: 'articles', label: 'Articles' },
 ];
 
-const LOGO = '/assets/canyoning-bali-logo.png';
 
 export default function Navbar() {
   const site = useSite();
@@ -31,6 +30,14 @@ export default function Navbar() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    // Keep native widgets (light/dark form controls, scrollbars) in sync with
+    // the site theme. The inline script in index.html does this for the first
+    // paint; this covers every toggle afterwards.
+    document.documentElement.style.colorScheme = theme;
+    const scheme = document.querySelector('meta[name="color-scheme"]');
+    if (scheme) scheme.setAttribute('content', theme);
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    if (themeColor) themeColor.setAttribute('content', theme === 'dark' ? '#0B161E' : '#0093DD');
     try {
       localStorage.setItem('cb-theme', theme);
     } catch (err) {
@@ -115,7 +122,18 @@ export default function Navbar() {
       <header className="site-header" id="siteHeader">
         <div className="wrap nav">
           <Link className="brand" to="/" aria-label="Canyoning Bali home">
-            <img className="brand-logo" src={LOGO} alt="Canyoning Bali logo" width="1417" height="1417" decoding="async" />
+            <picture>
+              <source type="image/avif" srcSet="/assets/canyoning-bali-logo-192.avif 1x, /assets/canyoning-bali-logo-384.avif 2x" />
+              <source type="image/webp" srcSet="/assets/canyoning-bali-logo-192.webp 1x, /assets/canyoning-bali-logo-384.webp 2x" />
+              <img
+                className="brand-logo"
+                src="/assets/canyoning-bali-logo-192.webp"
+                alt="Canyoning Bali logo"
+                width="192"
+                height="192"
+                decoding="async"
+              />
+            </picture>
           </Link>
           <nav className="navlinks" aria-label="Main navigation">
             {navLinks.map((link) => (
@@ -132,9 +150,9 @@ export default function Navbar() {
               className="theme-toggle"
               id="themeToggle"
               type="button"
-              aria-label="Toggle dark mode"
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
               aria-pressed={theme === 'dark'}
-              title={theme === 'dark' ? 'Mode Terang' : 'Mode Gelap'}
+              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
               onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
             >
               <span className="theme-icon theme-icon-moon"><Icon name="moon" /></span>

@@ -41,6 +41,10 @@ export function AppProvider({ children }) {
   const [tourDetailId, setTourDetailId] = useState(null);
   const [lightboxIndex, setLightboxIndex] = useState(null);
   const [toast, setToast] = useState(null);
+  // Incremented when a lazily loaded dictionary arrives, so components that
+  // translate database content during render re-run localize* with it.
+  const [i18nVersion, setI18nVersion] = useState(0);
+  const bumpI18n = useCallback(() => setI18nVersion((n) => n + 1), []);
   const [currency, setCurrencyState] = useState(() => {
     const saved = readStored('cb_currency', 'IDR');
     return RATES[saved] ? saved : 'IDR';
@@ -164,6 +168,8 @@ export function AppProvider({ children }) {
       language,
       setLanguage,
       toggleLanguage,
+      i18nVersion,
+      bumpI18n,
     }),
     [
       content,
@@ -196,6 +202,8 @@ export function AppProvider({ children }) {
       language,
       setLanguage,
       toggleLanguage,
+      i18nVersion,
+      bumpI18n,
     ]
   );
 

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { query } from '../../lib/db.js';
-import { asyncHandler, cleanString } from '../../lib/http.js';
+import { asyncHandler, cleanString, isCalendarDate } from '../../lib/http.js';
 import { toCsv, sendCsv } from '../../lib/csv.js';
 
 const router = Router();
@@ -51,8 +51,8 @@ const GROUPS = {
 function range(req) {
   const today = new Date().toISOString().slice(0, 10);
   const monthStart = `${today.slice(0, 7)}-01`;
-  const from = /^\d{4}-\d{2}-\d{2}$/.test(req.query.from) ? req.query.from : monthStart;
-  const to = /^\d{4}-\d{2}-\d{2}$/.test(req.query.to) ? req.query.to : today;
+  const from = isCalendarDate(req.query.from) ? req.query.from : monthStart;
+  const to = isCalendarDate(req.query.to) ? req.query.to : today;
   return { from, to };
 }
 

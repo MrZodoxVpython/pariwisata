@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import compression from 'compression';
 import dotenv from 'dotenv';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -12,15 +13,22 @@ import bookingRoutes from './routes/bookings.js';
 import contactRoutes from './routes/contact.js';
 import paymentRoutes from './routes/payments.js';
 import adminRoutes from './routes/admin/index.js';
-import { paymentConfigSummary } from './lib/duitku.js';
+import { paymentConfigSummary } from './lib/doku.js';
 import { bitcoinConfigSummary } from './lib/bitcoin.js';
 import { sheetsConfigured } from './lib/sheets.js';
+import { buildSitemap } from './lib/sitemap.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(here, '.env') });
 
 const app = express();
 const clientDist = path.resolve(here, '../client/dist');
+
+// Keep this identical to the Permissions-Policy value in vercel.json: Express
+// serves the API and static build for the single-service deploy, while Vercel
+// serves them from the CDN.
+const PERMISSIONS_POLICY =
+  'camera=(), microphone=(), geolocation=(), payment=(), usb=()';
 
 const allowedOrigins = (process.env.CORS_ORIGIN || '')
   .split(',')
@@ -32,18 +40,58 @@ app.use(
   helmet({
     contentSecurityPolicy: false,
     crossOriginResourcePolicy: { policy: 'cross-origin' },
+    // helmet defaults to SAMEORIGIN; the site is never framed, so deny outright
+    // and keep this in sync with the X-Frame-Options header in vercel.json.
+    frameguard: { action: 'deny' },
+    // helmet sends `no-referrer`, which strips referrers from outbound links.
+    // Match vercel.json so analytics on partner sites still see the source.
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   })
 );
 app.use(
   cors({
-    origin: allowedOrigins.length ? allowedOrigins : true,
+    // Deny by default. An empty CORS_ORIGIN used to fall back to `true`, which
+    // reflected any origin back to the caller. Same-origin requests (the normal
+    // single-service deploy) carry no Origin header and are unaffected.
+    origin: allowedOrigins.length ? allowedOrigins : false,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'x-admin-token', 'x-cron-secret'],
+    credentials: false,
   })
 );
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
-app.use(express.json({ limit: '1mb' }));
-// Duitku sends its server-to-server callback as x-www-form-urlencoded.
+// Text compression. Vercel's CDN compresses static files automatically, but the
+// single-service deploy serves them through Express, where nothing was
+// compressed: the 423 KB JS bundle and 77 KB CSS shipped raw. `compression`
+// covers HTML, JS, CSS and JSON, and skips images/fonts that are already
+// compressed. The 1 KB threshold leaves tiny responses untouched.
+app.use(
+  compression({
+    threshold: 1024,
+    // Never compress the payment callback responses: DOKU's client is happier
+    // with plain text and the payloads are tiny.
+    filter: (req, res) => {
+      if (req.path.startsWith('/api/payments')) return false;
+      return compression.filter(req, res);
+    },
+  })
+);
+app.use((req, res, next) => {
+  res.setHeader('Permissions-Policy', PERMISSIONS_POLICY);
+  next();
+});
+// DOKU signs the exact bytes it sends, so keep the raw body around for the
+// notification route (server/routes/payments.js). The buffer is small (1mb cap)
+// and only read by that one handler.
+app.use(
+  express.json({
+    limit: '1mb',
+    verify: (req, _res, buf) => {
+      req.rawBody = buf.toString('utf8');
+    },
+  })
+);
+// Kept for form posts from older integrations and the contact form.
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
 app.get('/api/health', async (req, res) => {
@@ -65,8 +113,8 @@ app.get('/api/health', async (req, res) => {
       database: 'connected',
       source: databaseUrlSource,
       timestamp: rows[0].time,
-      // Non-secret diagnostic: shows whether Duitku env vars reached this
-      // deployment, without exposing the merchant code or API key.
+      // Non-secret diagnostic: shows whether DOKU env vars reached this
+      // deployment, without exposing the client id or secret key.
       payments: paymentConfigSummary(),
       bitcoin: bitcoinConfigSummary(),
       // Same idea for the optional integrations: tells us whether the env
@@ -79,10 +127,12 @@ app.get('/api/health', async (req, res) => {
       },
     });
   } catch (error) {
+    console.error('Health check failed:', error);
     res.status(503).json({
       status: 'error',
+      service: 'canyoning-bali-api',
       database: 'unavailable',
-      error: error.message,
+      error: 'Database connection failed.',
     });
   }
 });
@@ -93,11 +143,46 @@ app.use('/api/bookings', bookingRoutes);
 app.use('/api/contact', contactRoutes);
 app.use('/api/payments', paymentRoutes);
 
+// The sitemap is generated from the live data so a newly published tour or
+// article appears without a redeploy. It must be registered before the SPA
+// catch-all below, which would otherwise answer it with HTML.
+app.get('/sitemap.xml', async (req, res, next) => {
+  try {
+    const xml = await buildSitemap();
+    res.set('Content-Type', 'application/xml; charset=utf-8');
+    res.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    res.send(xml);
+  } catch (error) {
+    next(error);
+  }
+});
+
 // Serve the built React app when it exists (single-service VPS/Render deploy).
 // On Vercel the static build is served by the CDN instead.
 if (!process.env.VERCEL && existsSync(clientDist)) {
+  // Vite output is split into two kinds of files:
+  //   /assets/index-<hash>.js   content-hashed, safe to cache forever
+  //   /assets/tours/egar-800.webp   stable names, must revalidate
+  // Caching the second group as immutable (the old `maxAge: '1h'` applied to
+  // both) meant a replaced photo never reached returning visitors.
+  app.use(
+    '/assets',
+    express.static(path.join(clientDist, 'assets'), {
+      index: false,
+      setHeaders(res, filePath) {
+        const hashed = /-[\w-]{8,}\.(?:js|css|woff2?)$/.test(filePath);
+        res.setHeader(
+          'Cache-Control',
+          hashed ? 'public, max-age=31536000, immutable' : 'public, max-age=86400'
+        );
+      },
+    })
+  );
   app.use(express.static(clientDist, { maxAge: '1h', index: false }));
   app.get(/^(?!\/api).*/, (req, res) => {
+    // The HTML shell must always be revalidated so new asset hashes are picked
+    // up immediately after a deploy.
+    res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(clientDist, 'index.html'));
   });
 }
@@ -111,9 +196,17 @@ app.use((err, req, res, next) => {
   const isConfigError = /DATABASE_URL is not configured/.test(err.message || '');
   const status = err.status || (isConfigError ? 503 : 500);
   if (status >= 500) console.error(err);
+
+  // Client errors carry a deliberate, safe message (validation, 404, 429…).
+  // Unexpected 5xx errors can embed driver/schema detail, e.g.
+  // `date/time field value out of range: "2026-02-30"` or a SQL fragment, so
+  // they are replaced with a generic message and only logged server-side.
+  const message =
+    status >= 500 && !isConfigError ? 'Internal server error' : err.message || 'Internal server error';
+
   res.status(status).json({
-    error: err.message || 'Internal server error',
-    ...(err.details ? { details: err.details } : {}),
+    error: message,
+    ...(status < 500 && err.details ? { details: err.details } : {}),
   });
 });
 

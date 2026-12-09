@@ -54,21 +54,19 @@ Format resmi Supabase:
 postgresql://postgres:PASSWORD@db.PROJECT_REF.supabase.co:5432/postgres
 ```
 
-Untuk project ini:
+Untuk project ini, **jangan** menuliskan connection string asli di README. Ambil dari dashboard
+Supabase → Project Settings → Database → Connection string, lalu simpan hanya di `.env` (lokal)
+dan di Vercel → Settings → Environment Variables (produksi).
 
-```
-postgresql://postgres:pariwisata123@db.genqdhimsibslhekxkja.supabase.co:5432/postgres
-```
-
-> String yang diberikan (`postgresql://postgres:pariwisata123.genqdhimsibslhekxkja.supabase.co:5432/postgres`)
-> kehilangan `@` dan awalan `db.`. Format yang benar adalah seperti di atas.
+> Riwayat repo ini pernah memuat password database dalam plaintext. Password tersebut sudah
+> dirotasi; string lama tidak berlaku lagi.
 
 **Catatan penting:** host `db.<ref>.supabase.co` saat ini hanya punya record **IPv6**. Dari jaringan
 yang tidak mendukung IPv6, koneksi akan gagal (`Network is unreachable`). Karena itu konfigurasi
-`.env` di repo ini memakai **Supavisor pooler** (IPv4) yang region-nya sudah terdeteksi otomatis:
+`.env` di repo ini memakai **Supavisor pooler** (IPv4):
 
 ```
-postgresql://postgres.genqdhimsibslhekxkja:pariwisata123@aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres
+postgresql://postgres.<PROJECT_REF>:<PASSWORD>@aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres
 ```
 
 - Port `5432` = session mode (dipakai untuk migrasi/seeding).
@@ -84,7 +82,7 @@ Login pooler memakai user `postgres.<project-ref>`, bukan `postgres`.
 `server/.env` (sudah dibuat, jangan di-commit):
 
 ```env
-DATABASE_URL=postgresql://postgres.genqdhimsibslhekxkja:PASSWORD@aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres
+DATABASE_URL=postgresql://postgres.<PROJECT_REF>:PASSWORD@aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres
 PORT=3001
 CORS_ORIGIN=http://localhost:5173
 ADMIN_TOKEN=<token-rahasia-legacy>
@@ -112,17 +110,15 @@ CRON_SECRET=<string-random>                        # dipakai Vercel cron untuk d
 SHEET_WEBHOOK_URL=
 SHEET_WEBHOOK_SECRET=<string-random>               # harus sama dengan SECRET di Code.gs
 
-# --- Pembayaran Duitku (QRIS + ATM Bersama) ---
-DUITKU_MERCHANT_CODE=<merchant-code-dari-portal-duitku>
-DUITKU_API_KEY=<api-key-dari-portal-duitku>
-DUITKU_MODE=sandbox                                # sandbox | production
-DUITKU_QRIS_METHOD=SQ                              # SQ (Nusapay) / SP (ShopeePay) / NQ (Nobu)
-DUITKU_ATM_BERSAMA_METHOD=A1
-DUITKU_EXPIRY_MINUTES=60
-APP_BASE_URL=https://canyoningbali.com             # URL publik; callback = {APP_BASE_URL}/api/payments/callback
+# --- Pembayaran DOKU (QRIS + Virtual Account + Credit Card) ---
+DOKU_CLIENT_ID=<client-id-dari-back-office-doku>
+DOKU_SECRET_KEY=<secret-key-dari-back-office-doku>
+DOKU_MODE=sandbox                                  # sandbox | production
+DOKU_EXPIRY_MINUTES=60
+APP_BASE_URL=https://canyoningbali.com             # URL publik; notifikasi = {APP_BASE_URL}/api/payments/callback
 
-# --- Bitcoin (settlement manual, di luar Duitku) ---
-# Duitku tidak punya channel Bitcoin, jadi invoice dibuat server dan admin
+# --- Bitcoin (settlement manual, di luar DOKU) ---
+# DOKU tidak punya channel Bitcoin, jadi invoice dibuat server dan admin
 # mengonfirmasi manual setelah transfer terlihat on-chain.
 # Kosongkan BITCOIN_ADDRESS untuk menyembunyikan opsi Bitcoin dari checkout.
 BITCOIN_ADDRESS=
@@ -189,6 +185,12 @@ Migrasi skema admin dibungkus terpisah, jadi bisa dijalankan sendiri tanpa seed:
 npm run db:migrate       # menerapkan server/db/migrations/*.sql (idempoten)
 ```
 
+Test server (validasi, rate limit, signature pembayaran, sanitasi):
+
+```bash
+cd server && npm test
+```
+
 ---
 
 ## 4. Skema database
@@ -242,10 +244,10 @@ Semua tabel memakai **RLS enabled** dan akses `anon`/`authenticated` dicabut. Ha
 | PATCH | `/api/bookings/:id` | ubah status booking (butuh `x-admin-token`) |
 | POST | `/api/contact` | kirim pesan contact (publik, rate limited) |
 | GET | `/api/contact` | daftar pesan (butuh `x-admin-token`) |
-| POST | `/api/payments` | buat transaksi (QRIS / ATM Bersama via Duitku, atau invoice Bitcoin manual) |
+| POST | `/api/payments` | buat transaksi (QRIS / Virtual Account / Credit Card via DOKU, atau invoice Bitcoin manual) |
 | POST | `/api/payments/bitcoin/txid` | guest mengirim transaction ID Bitcoin (tidak menandai lunas) |
-| POST | `/api/payments/callback` | callback server-to-server Duitku (signature diverifikasi) |
-| GET | `/api/payments/status/:orderId` | status pembayaran + cek ulang ke Duitku |
+| POST | `/api/payments/callback` | notifikasi server-to-server DOKU (signature diverifikasi) |
+| GET | `/api/payments/status/:orderId` | status pembayaran + cek ulang ke DOKU |
 
 Contoh admin request:
 
@@ -365,34 +367,35 @@ Log eksekusi bisa dilihat di dashboard cron-job.org, sedangkan hasil dispatch
 > Tip: aktifkan notifikasi email di cron-job.org agar Anda diberi tahu jika penjadwal
 > mulai gagal (mis. domain berubah atau `CRON_SECRET` diganti).
 
-### Pembayaran Duitku (QRIS + ATM Bersama)
+### Pembayaran DOKU (QRIS + Virtual Account + Credit Card)
 
-Checkout memakai gateway **Duitku**. Alurnya:
+Checkout memakai gateway **DOKU** (DOKU Checkout / hosted page). Alurnya:
 
 1. Guest mengirim booking (`POST /api/bookings`, status `pending`).
 2. Frontend memanggil `POST /api/payments` dengan `{ bookingId, method, plan }`.
-3. Server membuat transaksi Duitku (inquiry v2), menyimpannya di tabel `payments`, lalu
-   mengembalikan `paymentUrl`. Guest diarahkan ke halaman pembayaran Duitku.
-4. Setelah dibayar, Duitku mengirim callback ke `POST /api/payments/callback`. Signature
-   HMAC-SHA256 diverifikasi; `resultCode=00` mengubah payment menjadi `paid` dan booking
-   menjadi `confirmed` (plus notifikasi email/WhatsApp bila diaktifkan).
+3. Server membuat checkout DOKU (`POST /checkout/v1/payment`), menyimpannya di tabel
+   `payments`, lalu mengembalikan `paymentUrl`. Guest diarahkan ke halaman pembayaran DOKU.
+4. Setelah dibayar, DOKU mengirim notifikasi ke `POST /api/payments/callback`. Signature
+   HMAC-SHA256 (base64) diverifikasi atas raw body; `transaction.status = SUCCESS`
+   mengubah payment menjadi `paid` dan booking menjadi `confirmed` (plus notifikasi
+   email/WhatsApp bila diaktifkan).
 5. Halaman `/payment-result?order=<merchantOrderId>` menampilkan status dan melakukan
-   pengecekan ulang ke Duitku (`GET /api/payments/status/:orderId`) bila callback belum tiba.
+   pengecekan ulang ke DOKU (`GET /api/payments/status/:orderId`) bila notifikasi belum tiba.
 
 Setup:
 
-1. Isi `DUITKU_MERCHANT_CODE` dan `DUITKU_API_KEY` dari portal Duitku.
-2. Set `DUITKU_MODE=sandbox` untuk uji, `production` untuk live.
-3. Set `APP_BASE_URL` ke URL publik (mis. `https://canyoningbali.com`). Callback yang
-   didaftarkan di dashboard Duitku: `{APP_BASE_URL}/api/payments/callback`
-   (harus dapat diakses publik lewat HTTPS).
+1. Isi `DOKU_CLIENT_ID` dan `DOKU_SECRET_KEY` dari Back Office DOKU (Settings → API Keys).
+2. Set `DOKU_MODE=sandbox` untuk uji, `production` untuk live.
+3. Set `APP_BASE_URL` ke URL publik (mis. `https://canyoningbali.com`). Notifikasi dikirim
+   ke `{APP_BASE_URL}/api/payments/callback` (juga dikirim sebagai
+   `override_notification_url` pada setiap checkout, jadi tidak bergantung pada Back Office).
 4. Jalankan migrasi: `npm run db:migrate` (membuat tabel `payments` + kolom pembayaran).
-5. Metode yang dipakai: QRIS (`DUITKU_QRIS_METHOD`, default `SQ`) dan ATM Bersama
-   (`DUITKU_ATM_BERSAMA_METHOD`, default `A1`).
+5. Metode yang tersedia: QRIS, Bank Transfer (Virtual Account), dan Visa / Credit Card —
+   semuanya lewat satu integrasi DOKU Checkout.
 
 ### Bitcoin (settlement manual)
 
-Duitku tidak menyediakan channel Bitcoin, jadi Bitcoin diselesaikan **di luar gateway**:
+DOKU tidak menyediakan channel Bitcoin, jadi Bitcoin diselesaikan **di luar gateway**:
 
 1. Guest memilih **Bitcoin** di checkout. `POST /api/payments` dengan
    `{ method: "bitcoin" }` membuat invoice: alamat penerima (`BITCOIN_ADDRESS`),
@@ -404,7 +407,7 @@ Duitku tidak menyediakan channel Bitcoin, jadi Bitcoin diselesaikan **di luar ga
 3. Admin membuka **Admin → Payments**, memeriksa transfer on-chain, lalu menekan
    **Mark paid** (atau `POST /api/admin/payments/:id/mark-paid`). Ini mengonfirmasi
    booking, menjalankan notifikasi owner/guest, dan menulis baris Google Sheet —
-   efek samping yang sama dengan callback Duitku.
+   efek samping yang sama dengan callback DOKU.
 4. **Recheck** tidak berlaku untuk Bitcoin (tidak ada status remote); endpoint itu
    membalas 400 dan meminta memakai Mark paid.
 
@@ -416,7 +419,7 @@ ringkasan konfigurasi Bitcoin (tanpa alamat/secret).
 `webhook_logs`, job `expired`, notifikasi ke guest, halaman **Admin → Payments**,
 dan cara menguji callback tanpa scan QR.
 
-**Semua provider pihak ketiga** (Supabase, Vercel, Duitku, Resend, Fonnte, Google
+**Semua provider pihak ketiga** (Supabase, Vercel, DOKU, Resend, Fonnte, Google
 Places, Tripadvisor, Apps Script/Sheets) beserta env var, alur, dan cara
 mendiagnosanya: lihat [`docs/PROVIDERS.md`](docs/PROVIDERS.md).
 
@@ -468,7 +471,7 @@ Buka **Project → Settings → Environment Variables**, lalu tambahkan:
 
 | Name | Value |
 | --- | --- |
-| `DATABASE_URL` | `postgresql://postgres.genqdhimsibslhekxkja:PASSWORD@aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres` |
+| `DATABASE_URL` | `postgresql://postgres.<PROJECT_REF>:PASSWORD@aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres` |
 | `ADMIN_TOKEN` | token rahasia admin legacy (bebas, string panjang) |
 | `ADMIN_JWT_SECRET` | string random min 16 karakter untuk sesi admin panel |
 | `CORS_ORIGIN` | `https://domain-vercel-anda.vercel.app` (opsional) |
@@ -477,9 +480,9 @@ Buka **Project → Settings → Environment Variables**, lalu tambahkan:
 | `RESEND_API_KEY` / `MAIL_FROM` | (opsional) notifikasi email |
 | `FONNTE_TOKEN` | (opsional) notifikasi WhatsApp |
 | `CRON_SECRET` | string random untuk mengamankan cron dispatch |
-| `DUITKU_MERCHANT_CODE` | merchant code dari portal Duitku |
-| `DUITKU_API_KEY` | API key dari portal Duitku |
-| `DUITKU_MODE` | `sandbox` untuk uji, `production` untuk pembayaran live |
+| `DOKU_CLIENT_ID` | Client-Id dari Back Office DOKU |
+| `DOKU_SECRET_KEY` | Secret Key dari Back Office DOKU |
+| `DOKU_MODE` | `sandbox` untuk uji, `production` untuk pembayaran live |
 | `APP_BASE_URL` | URL publik situs, mis. `https://canyoningbali.com` |
 | `BITCOIN_ADDRESS` | (opsional) alamat BTC penerima; kosong = Bitcoin disembunyikan |
 | `BITCOIN_IDR_RATE` | (opsional) fallback kurs IDR/BTC bila CoinGecko tidak terjangkau |
@@ -499,6 +502,18 @@ Cek setelah deploy:
 ```
 https://domain-vercel-anda.vercel.app/api/health
 ```
+
+### Rate limit di lingkungan serverless
+
+Batas request publik (`/api/bookings`, `/api/contact`, `/api/payments`) dan lockout
+login admin disimpan di tabel `public.rate_limit_buckets` (migrasi `019_rate_limits.sql`).
+Itu penting di Vercel: setiap lambda punya memori sendiri, jadi penghitung per-proses
+sebelumnya bisa dikalikan hanya dengan menyebar request ke beberapa instance.
+
+Kalau database tidak bisa dihubungi, limiter otomatis jatuh ke penghitung per-proses
+(perilaku lama) alih-alih mengembalikan 500 — jadi **jalankan `npm run db:migrate`
+setelah deploy** agar proteksinya benar-benar lintas instance. Tabel ini ber-RLS dan
+tidak memberi grant ke `anon`/`authenticated`.
 
 Harus mengembalikan `{"status":"ok","database":"connected",...}`.
 

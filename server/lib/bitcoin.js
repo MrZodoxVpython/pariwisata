@@ -1,7 +1,7 @@
 /**
  * Manual Bitcoin payments.
  *
- * Duitku does not offer a Bitcoin channel, so Bitcoin is settled outside the
+ * DOKU does not offer a Bitcoin channel, so Bitcoin is settled outside the
  * gateway: the server issues an invoice (address + exact BTC amount) and an
  * admin confirms it once the transaction is visible on-chain.
  *

@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom';
 import Icon from '../components/Icon';
 import { useApp } from '../context/AppContext';
-import { articleImage } from '../lib/format';
+import { articleImage, articleImageSrcSet } from '../lib/format';
 import { localizeArticle } from '../lib/content-i18n';
 
 function metaParts(meta = '') {
@@ -58,6 +58,8 @@ export default function ArticleDetail() {
           <img
             className="article-cover"
             src={articleImage(article, 1400)}
+            srcSet={articleImageSrcSet(article)}
+            sizes="(max-width: 900px) 100vw, 880px"
             width="1400"
             height="700"
             alt={article.title}
