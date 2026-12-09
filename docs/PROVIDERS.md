@@ -84,7 +84,7 @@ Di-set di **Vercel → Project → Settings → Environment Variables**, lalu
 | `BITCOIN_IDR_RATE` | Fallback kurs IDR per 1 BTC bila CoinGecko gagal. |
 | `BITCOIN_EXPIRY_MINUTES` | Default 60. Masa berlaku invoice dan kunci kurs. |
 | `VITE_API_BASE_URL` | Client. `/api` untuk deploy satu domain. |
-| `VITE_DEV_API_TARGET` | Client dev proxy. Default `http://localhost:3101`. |
+| `VITE_DEV_API_TARGET` | Client dev proxy. Default `http://localhost:3001`. |
 
 > **Jangan pernah** menaruh `DOKU_SECRET_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, atau
 > `SHEET_WEBHOOK_SECRET` di variabel `VITE_*`. Semua `VITE_*` ikut ter-bundle ke

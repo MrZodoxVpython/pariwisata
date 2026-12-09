@@ -3,8 +3,9 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 
 // Dev proxy target. Override with VITE_DEV_API_TARGET when the API runs on a
-// different port (this project's server listens on 3101 by default).
-const API_TARGET = process.env.VITE_DEV_API_TARGET || 'http://localhost:3101';
+// different port (this project's server listens on 3001 by default — see
+// server/.env.example and server/index.js).
+const API_TARGET = process.env.VITE_DEV_API_TARGET || 'http://localhost:3001';
 
 export default defineConfig({
   plugins: [react()],
