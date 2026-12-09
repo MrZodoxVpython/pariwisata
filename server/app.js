@@ -14,6 +14,7 @@ import contactRoutes from './routes/contact.js';
 import paymentRoutes from './routes/payments.js';
 import adminRoutes from './routes/admin/index.js';
 import { paymentConfigSummary } from './lib/doku.js';
+import { paymentSchemaStatus } from './lib/paymentSchema.js';
 import { bitcoinConfigSummary } from './lib/bitcoin.js';
 import { sheetsConfigured } from './lib/sheets.js';
 import { buildSitemap } from './lib/sitemap.js';
@@ -107,6 +108,9 @@ app.get('/api/health', async (req, res) => {
 
   try {
     const { rows } = await query('select now() as time');
+    // Schema drift is invisible from the outside: every gateway payment fails
+    // with a 500 while the rest of the site looks healthy. Report it here.
+    const paymentSchema = await paymentSchemaStatus();
     res.json({
       status: 'ok',
       service: 'canyoning-bali-api',
@@ -115,7 +119,7 @@ app.get('/api/health', async (req, res) => {
       timestamp: rows[0].time,
       // Non-secret diagnostic: shows whether DOKU env vars reached this
       // deployment, without exposing the client id or secret key.
-      payments: paymentConfigSummary(),
+      payments: { ...paymentConfigSummary(), schema: paymentSchema },
       bitcoin: bitcoinConfigSummary(),
       // Same idea for the optional integrations: tells us whether the env
       // vars arrived without revealing the secret values.
