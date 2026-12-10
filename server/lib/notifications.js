@@ -1,5 +1,6 @@
 import { query } from './db.js';
 import { renderNotification } from './emailTemplates.js';
+import { renderBookingPdf, bookingPdfFilename } from './bookingPdf.js';
 
 export async function queueNotification({ channel, recipient, template, payload = {} }) {
   if (!recipient) return null;
@@ -19,6 +20,35 @@ export async function queueNotification({ channel, recipient, template, payload 
 function render(template, payload = {}) {
   const view = renderNotification(template, payload);
   return { subject: notificationSubject(template, payload), text: view.text, html: view.html };
+}
+
+/**
+ * Attachments for one notification. Only the internal "new booking" alert gets
+ * a PDF: it is the one mail the owner reads away from the desk and forwards to
+ * a co-guide, so a self-contained summary is worth the extra bytes. Guest
+ * mails stay text-only.
+ *
+ * Never let a PDF problem cost us the notification itself. If rendering throws
+ * the email still goes out, just without the attachment, and the reason is
+ * logged so it does not fail silently.
+ */
+async function attachmentsFor(template, payload = {}) {
+  if (template !== 'booking_created') return null;
+  const booking = payload.booking;
+  if (!booking) return null;
+  try {
+    const bytes = await renderBookingPdf(booking);
+    return [
+      {
+        filename: bookingPdfFilename(booking),
+        content: Buffer.from(bytes).toString('base64'),
+        contentType: 'application/pdf',
+      },
+    ];
+  } catch (error) {
+    console.error('Could not render booking PDF, sending email without it:', error.message);
+    return null;
+  }
 }
 
 /**
@@ -72,7 +102,7 @@ function replyToAddress() {
   return String(process.env.MAIL_REPLY_TO || '').trim() || 'info@canyoningbali.id';
 }
 
-async function sendEmail(to, subject, text, html = null) {
+async function sendEmail(to, subject, text, html = null, attachments = null) {
   const key = process.env.RESEND_API_KEY;
   if (!key) throw new Error('RESEND_API_KEY is not configured.');
   const from = String(process.env.MAIL_FROM || '').trim() || DEFAULT_MAIL_FROM;
@@ -86,6 +116,8 @@ async function sendEmail(to, subject, text, html = null) {
   // Only attach HTML when the caller rendered it. Sending an empty html part
   // makes some clients show a blank message.
   if (html) body.html = html;
+  // Resend wants base64 in `content` and the filename in `filename`.
+  if (Array.isArray(attachments) && attachments.length) body.attachments = attachments;
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
@@ -188,10 +220,15 @@ export async function dispatchQueued(limit = 20, { ids = null } = {}) {
   let failed = 0;
 
   for (const item of rows) {
-    const { subject, text, html } = render(item.template, item.payload);
     try {
+      // Render inside the try: a malformed payload used to throw before the
+      // per-row error handling, which aborted the whole batch and left every
+      // later notification unsent (the cron would then hit the same row again
+      // forever). Rendering per row keeps one bad payload to one failure.
+      const { subject, text, html } = render(item.template, item.payload);
       if (item.channel === 'email') {
-        await sendEmail(item.recipient, subject, text, html);
+        const attachments = await attachmentsFor(item.template, item.payload);
+        await sendEmail(item.recipient, subject, text, html, attachments);
       } else if (item.channel === 'whatsapp') {
         await sendWhatsApp(item.recipient, text);
       } else {
