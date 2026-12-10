@@ -201,7 +201,9 @@ tidak terdaftar di environment itu.
 
 Lalu di admin panel: **Payments** harus muncul, dan tab **Callback log** terisi setelah
 ada callback. `/api/health` → `payments.schema.ready` harus `true`; kalau `false`,
-migrasi `020_doku_payments.sql` belum jalan dan setiap pembayaran akan 500.
+salah satu migrasi kolom pembayaran belum jalan (`020` untuk DOKU, `022` untuk
+Bitcoin) dan pembayaran lewat jalur itu akan 500. Field `missing` menyebut
+kolomnya.
 
 ### 3.2 Simulasi callback bertanda tangan (paling andal)
 

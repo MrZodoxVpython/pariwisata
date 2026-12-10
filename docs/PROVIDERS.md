@@ -440,7 +440,7 @@ bergantung pada pengaturan dashboard, setiap checkout mengirim
 | Metode tertentu hilang dari form booking | `GET /api/payments/methods` melaporkan `enabled: false`. Cek `reason`: `disabled_by_admin` ⇒ nyalakan saklarnya; `gateway_not_configured` ⇒ env kredensial kosong (DOKU, atau `NOWPAYMENTS_API_KEY` untuk Bitcoin). |
 | Payment tetap `pending` setelah dibayar | Notifikasi tidak sampai. Cek `APP_BASE_URL`, lalu tekan **Recheck** di admin. |
 | `400 Bad Signature` di `webhook_logs` | Secret Key di server ≠ yang dipakai DOKU, atau `Request-Target` tidak cocok dengan path endpoint. |
-| `500` pada setiap `POST /api/payments`, `/api/health` tetap `ok` | Migrasi `020_doku_payments.sql` belum jalan. Cek `payments.schema.ready`; `false` ⇒ `npm run db:migrate`. |
+| `500` pada setiap `POST /api/payments`, `/api/health` tetap `ok` | Migrasi belum jalan. Cek `payments.schema.ready`; `false` ⇒ `npm run db:migrate`. `missing` menyebut kolomnya (DOKU = `020_doku_payments.sql`, Bitcoin = `022_nowpayments.sql`). |
 
 Detail operasional lengkap: [`PAYMENT-OPS.md`](PAYMENT-OPS.md).
 
@@ -957,7 +957,7 @@ curl -s https://<domain>/api/health | jq
 | `payments.mode` | `sandbox` padahal harusnya live — salah `DOKU_MODE`. |
 | `payments.baseUrl` | Host DOKU yang benar-benar dihubungi. `api-sandbox…` padahal live — salah `DOKU_MODE`. |
 | `payments.envNames` | Nama env `DOKU*` yang sampai ke deployment. Nama tak dikenal (mis. `DOKU_CLIENTID`) = salah ketik. |
-| `payments.schema.ready` | `false` ⇒ migrasi `020_doku_payments.sql` belum jalan; setiap pembayaran gateway akan 500. `missing` menyebut kolomnya. |
+| `payments.schema.ready` | `false` ⇒ ada migrasi kolom pembayaran yang belum jalan; setiap pembayaran lewat jalur itu akan 500. `missing` menyebut kolomnya: `doku_*`/`provider` ⇒ `020_doku_payments.sql`, `np_*` ⇒ `022_nowpayments.sql`. |
 | `keyFingerprint` | Bandingkan antar deployment. Beda = key berbeda. |
 | `appBaseUrl` | Kalau `(unset)` atau domain lama, notifikasi DOKU akan salah alamat. |
 | `whatsappConfigured` | `false` ⇒ `FONNTE_TOKEN` tidak sampai ke deployment aktif. |

@@ -1,14 +1,31 @@
 import { query } from './db.js';
 
 /**
- * Columns added by db/migrations/020_doku_payments.sql.
+ * Columns the payment code writes, grouped by the migration that added them.
  *
- * The DOKU checkout insert names `provider` and `doku_token_id`, so a database
- * that never ran that migration answers every gateway payment with a 500 while
- * the rest of the site looks healthy. Reporting the drift from /api/health
- * turns a silent production incident into one readable field.
+ * A database that never ran a migration answers the related payments with a
+ * 500 while the rest of the site looks healthy. Reporting the drift from
+ * /api/health turns a silent production incident into one readable field.
+ *
+ * Keep this list in sync when a migration adds a payment column: the checkout
+ * insert names every column below, so a missing one breaks that method only.
  */
-const REQUIRED_COLUMNS = ['provider', 'doku_token_id', 'card_masked', 'doku_channel'];
+const REQUIRED_COLUMNS = [
+  // 020_doku_payments.sql — DOKU checkout + card detail.
+  'provider',
+  'doku_token_id',
+  'card_masked',
+  'doku_channel',
+  // 022_nowpayments.sql — Bitcoin hosted invoice. Without these the Bitcoin
+  // insert fails with "column np_invoice_id does not exist" (HTTP 500).
+  'np_invoice_id',
+  'np_invoice_url',
+  'np_payment_id',
+  'np_status',
+  'np_pay_address',
+  'np_pay_amount',
+  'np_pay_currency',
+];
 
 /**
  * Returns { ready, missing } for the payment columns the code writes.
