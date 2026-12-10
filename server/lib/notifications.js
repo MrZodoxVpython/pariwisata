@@ -1,4 +1,5 @@
 import { query } from './db.js';
+import { renderNotification } from './emailTemplates.js';
 
 export async function queueNotification({ channel, recipient, template, payload = {} }) {
   if (!recipient) return null;
@@ -15,133 +16,36 @@ export async function queueNotification({ channel, recipient, template, payload 
   }
 }
 
-function money(value) {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(
-    Number(value || 0)
-  );
+function render(template, payload = {}) {
+  const view = renderNotification(template, payload);
+  return { subject: notificationSubject(template, payload), text: view.text, html: view.html };
 }
 
-function render(template, payload = {}) {
+/**
+ * Subjects live here rather than in the HTML renderer because Resend needs
+ * them separately, and WhatsApp ignores them entirely.
+ */
+function notificationSubject(template, payload = {}) {
   const booking = payload.booking || {};
   const contact = payload.contact || {};
-  const payment = payload.payment || {};
-
   switch (template) {
     case 'booking_created':
-      return {
-        subject: `New booking request — ${booking.tourName || 'tour'} on ${booking.date || ''}`,
-        text: [
-          `New booking request from the website.`,
-          ``,
-          `Tour: ${booking.tourName || '-'}`,
-          `Date: ${booking.date || '-'}`,
-          `Guests: ${booking.people || '-'}`,
-          `Total: ${money(booking.total)}`,
-          `Name: ${booking.name || '-'}`,
-          `WhatsApp: ${booking.whatsapp || '-'}`,
-          `Email: ${booking.email || '-'}`,
-          `Pickup: ${booking.pickupName || 'not selected'}`,
-          `Message: ${booking.message || '-'}`,
-          ``,
-          `Open the admin panel to confirm this booking.`,
-        ].join('\n'),
-      };
+      return `New booking request — ${booking.tourName || 'tour'} on ${booking.date || ''}`;
     case 'booking_confirmed':
-      return {
-        subject: `Your ${booking.tourName || 'canyoning'} trip is confirmed`,
-        text: [
-          `Hi ${booking.name || 'there'},`,
-          ``,
-          `Your booking is confirmed.`,
-          `Tour: ${booking.tourName || '-'}`,
-          `Date: ${booking.date || '-'}`,
-          `Guests: ${booking.people || '-'}`,
-          `Total: ${money(booking.total)}`,
-          ``,
-          `We will contact you on WhatsApp with pickup details.`,
-        ].join('\n'),
-      };
+      return `Payment received — ${booking.tourName || 'booking'}`;
     case 'customer_payment_received':
-      return {
-        subject: `Payment received — ${booking.tourName || 'your canyoning trip'}`,
-        text: [
-          `Hi ${booking.name || 'there'},`,
-          ``,
-          `We have received your payment. Your booking is confirmed.`,
-          ``,
-          `Tour: ${booking.tourName || '-'}`,
-          `Date: ${booking.date || '-'}`,
-          `Guests: ${booking.people || '-'}`,
-          `Amount paid: ${money(payment.amount ?? booking.total)}`,
-          payment.plan ? `Plan: ${payment.plan === 'deposit' ? '25% deposit' : 'full payment'}` : null,
-          payment.merchantOrderId ? `Reference: ${payment.merchantOrderId}` : null,
-          ``,
-          `We will contact you on WhatsApp with the start time and pickup details.`,
-          ``,
-          `Thank you for booking with Canyoning Bali.`,
-        ]
-          .filter((line) => line !== null)
-          .join('\n'),
-      };
+      return `Payment received — ${booking.tourName || 'your canyoning trip'}`;
     case 'contact_message':
-      return {
-        subject: `New contact message from ${contact.name || 'website visitor'}`,
-        text: [
-          `New contact message.`,
-          ``,
-          `Name: ${contact.name || '-'}`,
-          `WhatsApp: ${contact.whatsapp || '-'}`,
-          `Email: ${contact.email || '-'}`,
-          `Preferred date: ${contact.preferredDate || '-'}`,
-          `Guests: ${contact.people || '-'}`,
-          `Message: ${contact.message || '-'}`,
-        ].join('\n'),
-      };
+      return `New contact message from ${contact.name || 'website visitor'}`;
     case 'reminder_h1':
-      return {
-        subject: `Your trip is tomorrow — ${booking.tourName || ''}`,
-        text: [
-          `Hi ${booking.name || 'there'},`,
-          ``,
-          `A quick reminder that your ${booking.tourName || 'canyoning'} trip is tomorrow, ${booking.date || ''}.`,
-          `Pickup: ${booking.pickupName || 'we will confirm on WhatsApp'}`,
-          ``,
-          `Bring a swimsuit, towel and dry clothes. See you soon!`,
-        ].join('\n'),
-      };
+      return `Your trip is tomorrow — ${booking.tourName || ''}`;
     case 'payment_expired':
-      return {
-        subject: `Payment window closed — ${booking.tourName || 'your booking'}`,
-        text: [
-          `Hi ${booking.name || 'there'},`,
-          ``,
-          `The payment window for your ${booking.tourName || 'canyoning'} booking has closed before we received the payment.`,
-          `No charge was taken.`,
-          ``,
-          `If you still want to go ahead, start a new payment from the booking form or reply to this message and we will help.`,
-        ].join('\n'),
-      };
+      return `Payment window closed — ${booking.tourName || 'your booking'}`;
+    case 'booking_accepted':
+      return `Your ${booking.tourName || 'canyoning'} trip is confirmed`;
     default:
-      return {
-        subject: payload.subject || 'Canyoning Bali notification',
-        text: payload.text || JSON.stringify(payload),
-      };
+      return payload.subject || 'Canyoning Bali notification';
   }
-}
-
-function toHtml(text) {
-  return `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.6;color:#1f2933">${text
-    .split('\n')
-    .map((line) => (line ? `<p style="margin:0 0 8px">${escapeHtml(line)}</p>` : ''))
-    .join('')}</div>`;
-}
-
-function escapeHtml(value) {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 /**
@@ -155,20 +59,37 @@ function escapeHtml(value) {
  */
 const DEFAULT_MAIL_FROM = 'Canyoning Bali <info@canyoningbali.web.id>';
 
-async function sendEmail(to, subject, text) {
+/**
+ * Reply-To for every outgoing mail.
+ *
+ * The sending domain (canyoningbali.web.id) has no MX record — it exists only
+ * to satisfy Resend's sender verification. Without an explicit reply_to, a
+ * guest who hits Reply composes mail to an address that cannot receive it, so
+ * the reply silently disappears. Pointing replies at the real business inbox
+ * makes the button work no matter which domain the mail left from.
+ */
+function replyToAddress() {
+  return String(process.env.MAIL_REPLY_TO || '').trim() || 'info@canyoningbali.id';
+}
+
+async function sendEmail(to, subject, text, html = null) {
   const key = process.env.RESEND_API_KEY;
   if (!key) throw new Error('RESEND_API_KEY is not configured.');
   const from = String(process.env.MAIL_FROM || '').trim() || DEFAULT_MAIL_FROM;
+  const body = {
+    from,
+    to: [to],
+    subject,
+    text,
+    reply_to: replyToAddress(),
+  };
+  // Only attach HTML when the caller rendered it. Sending an empty html part
+  // makes some clients show a blank message.
+  if (html) body.html = html;
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      from,
-      to: [to],
-      subject,
-      text,
-      html: toHtml(text),
-    }),
+    body: JSON.stringify(body),
   });
   if (!response.ok) {
     const body = await response.text();
@@ -267,10 +188,10 @@ export async function dispatchQueued(limit = 20, { ids = null } = {}) {
   let failed = 0;
 
   for (const item of rows) {
-    const { subject, text } = render(item.template, item.payload);
+    const { subject, text, html } = render(item.template, item.payload);
     try {
       if (item.channel === 'email') {
-        await sendEmail(item.recipient, subject, text);
+        await sendEmail(item.recipient, subject, text, html);
       } else if (item.channel === 'whatsapp') {
         await sendWhatsApp(item.recipient, text);
       } else {
