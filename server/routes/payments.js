@@ -340,6 +340,17 @@ router.post(
         console.error(
           `DOKU channel inactive for method "${method}": ${error.message}`
         );
+        // No payment row is written when checkout creation fails, so without
+        // this the refusal would exist only in the platform log. Recording it
+        // in webhook_logs makes "which channel is dead" answerable from the
+        // admin Callback log tab.
+        await logWebhook(req, {
+          provider: 'doku',
+          outcome: 'rejected',
+          reason: `channel inactive: ${method}`,
+          merchantOrderId,
+          payload: { stage: 'checkout', method, message: error.message },
+        });
         throw httpError(
           503,
           'Metode pembayaran ini sedang tidak tersedia. Silakan pilih metode lain.',
@@ -352,6 +363,14 @@ router.post(
       // whatever detail the response carried (error_messages, message, or a
       // snippet of a non-JSON body). Reuse it instead of re-deriving the
       // detail from error.doku, which drops everything but two known keys.
+      // Record it too, so a rejected checkout is visible in the admin log.
+      await logWebhook(req, {
+        provider: 'doku',
+        outcome: 'rejected',
+        reason: `checkout failed: ${method}`,
+        merchantOrderId,
+        payload: { stage: 'checkout', method, message: error.message },
+      });
       throw httpError(502, `DOKU rejected the payment request. ${error.message}`);
     }
 
