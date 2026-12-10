@@ -16,6 +16,7 @@ import adminRoutes from './routes/admin/index.js';
 import { paymentConfigSummary } from './lib/doku.js';
 import { paymentSchemaStatus } from './lib/paymentSchema.js';
 import { bitcoinConfigSummary } from './lib/bitcoin.js';
+import { nowpaymentsConfigSummary } from './lib/nowpayments.js';
 import { sheetsConfigured } from './lib/sheets.js';
 import { buildSitemap } from './lib/sitemap.js';
 
@@ -121,6 +122,9 @@ app.get('/api/health', async (req, res) => {
       // deployment, without exposing the client id or secret key.
       payments: { ...paymentConfigSummary(), schema: paymentSchema },
       bitcoin: bitcoinConfigSummary(),
+      // Bitcoin is settled by NOWPayments: report whether its keys reached this
+      // deployment, again without exposing the values.
+      nowpayments: nowpaymentsConfigSummary(),
       // Same idea for the optional integrations: tells us whether the env
       // vars arrived without revealing the secret values.
       integrations: {

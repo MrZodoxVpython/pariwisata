@@ -41,9 +41,9 @@ const METHOD_LABELS = {
 };
 
 const BITCOIN_PENDING = {
-  title: 'Send your Bitcoin payment',
+  title: 'Complete your Bitcoin payment',
   tone: 'pending',
-  text: 'Send the exact BTC amount to the address below. Your booking is confirmed as soon as our team verifies the transfer on-chain.',
+  text: 'Your invoice is ready on the secure NOWPayments page. Your booking is confirmed automatically as soon as the transfer is confirmed on-chain.',
 };
 
 const TXID_RE = /^[0-9a-f]{64}$/i;
@@ -94,12 +94,11 @@ export default function PaymentResult() {
   const isBitcoin = payment?.paymentMethod === 'bitcoin';
 
   // While the callback is still in flight, poll a few times — then stop so we
-  // never hammer the status endpoint (DOKU rate-limits it). Bitcoin has no
-  // remote status to ask for, so polling is skipped.
+  // never hammer the status endpoint. The server itself throttles the upstream
+  // check (DOKU and NOWPayments alike), so a poll here is only a cheap read.
   useEffect(() => {
     if (state.loading || state.error || !payment) return undefined;
     if (payment.status !== 'pending') return undefined;
-    if (payment.paymentMethod === 'bitcoin') return undefined;
     if (polls >= MAX_POLLS) return undefined;
     const timer = setTimeout(() => {
       setPolls((current) => current + 1);
@@ -190,7 +189,27 @@ export default function PaymentResult() {
               <div className="summary-line"><span>Status</span><b style={{ color: payment.status === 'paid' ? '#0E7C4A' : undefined }}>{payment.status}</b></div>
             </div>
 
-            {isBitcoin ? (
+            {isBitcoin && payment.npInvoiceUrl ? (
+              <div className="btc-box">
+                <h4><Icon name="bitcoin" /> Bitcoin invoice</h4>
+                <p className="btc-note" style={{ marginTop: 0 }}>
+                  Continue to the secure NOWPayments page to complete the transfer. Keep this page open
+                  or return with the reference above — the status updates automatically.
+                </p>
+                <div style={{ marginTop: 16 }}>
+                  <a className="btn btn-primary" href={payment.npInvoiceUrl} rel="noreferrer">
+                    Continue to payment
+                  </a>
+                </div>
+                {payment.npStatus ? (
+                  <p className="btc-note">Gateway status: <b>{payment.npStatus}</b></p>
+                ) : null}
+              </div>
+            ) : null}
+
+            {/* Legacy manual invoice (rows created before NOWPayments). Kept so
+                an old link still shows its address instead of a blank box. */}
+            {isBitcoin && !payment.npInvoiceUrl && payment.bitcoinAddress ? (
               <div className="btc-box">
                 <h4><Icon name="bitcoin" /> Bitcoin invoice</h4>
                 <div className="btc-amount">
@@ -198,18 +217,16 @@ export default function PaymentResult() {
                   {btcAmount(payment.bitcoinAmount)}
                 </div>
 
-                {payment.bitcoinAddress ? (
-                  <div className="btc-address">
-                    <code>{payment.bitcoinAddress}</code>
-                    <button
-                      className="copy-btn"
-                      type="button"
-                      onClick={() => copy(payment.bitcoinAddress, 'Bitcoin address copied.')}
-                    >
-                      Copy
-                    </button>
-                  </div>
-                ) : null}
+                <div className="btc-address">
+                  <code>{payment.bitcoinAddress}</code>
+                  <button
+                    className="copy-btn"
+                    type="button"
+                    onClick={() => copy(payment.bitcoinAddress, 'Bitcoin address copied.')}
+                  >
+                    Copy
+                  </button>
+                </div>
 
                 {payment.bitcoinUri ? (
                   <div style={{ marginTop: 12 }}>
@@ -253,6 +270,13 @@ export default function PaymentResult() {
                 {polls >= MAX_POLLS
                   ? 'Automatic checks have stopped. Use the button below to check again.'
                   : 'Checking automatically for about a minute…'}
+              </p>
+            ) : null}
+            {payment.status === 'pending' && isBitcoin ? (
+              <p className="hint" style={{ marginTop: 16 }}>
+                {polls >= MAX_POLLS
+                  ? 'Automatic checks have stopped. Use the button below once you have paid.'
+                  : 'Waiting for the Bitcoin network to confirm your transfer…'}
               </p>
             ) : null}
 

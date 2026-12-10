@@ -117,12 +117,18 @@ DOKU_MODE=sandbox                                  # sandbox | production
 DOKU_EXPIRY_MINUTES=60
 APP_BASE_URL=https://canyoningbali.com             # URL publik; notifikasi = {APP_BASE_URL}/api/payments/callback
 
-# --- Bitcoin (settlement manual, di luar DOKU) ---
-# DOKU tidak punya channel Bitcoin, jadi invoice dibuat server dan admin
-# mengonfirmasi manual setelah transfer terlihat on-chain.
-# Kosongkan BITCOIN_ADDRESS untuk menyembunyikan opsi Bitcoin dari checkout.
+# --- Bitcoin (hosted invoice via NOWPayments) ---
+# DOKU tidak punya channel Bitcoin, jadi invoice dibuat NOWPayments dan guest
+# membayar di halaman hosted mereka. NOWPayments memanggil IPN kita saat dana
+# terkonfirmasi on-chain. Kosongkan NOWPAYMENTS_API_KEY untuk menyembunyikan
+# opsi Bitcoin dari checkout; isi IPN secret agar callback bisa diverifikasi.
+NOWPAYMENTS_API_KEY=
+NOWPAYMENTS_IPN_SECRET=
+NOWPAYMENTS_API_BASE=                              # opsional, default https://api.nowpayments.io/v1
+
+# Warisan alur manual (server/lib/bitcoin.js); tidak lagi dipakai membuat invoice.
 BITCOIN_ADDRESS=
-BITCOIN_IDR_RATE=                                  # fallback kurs IDR/BTC bila CoinGecko gagal
+BITCOIN_IDR_RATE=
 BITCOIN_EXPIRY_MINUTES=60
 ```
 
@@ -244,10 +250,11 @@ Semua tabel memakai **RLS enabled** dan akses `anon`/`authenticated` dicabut. Ha
 | PATCH | `/api/bookings/:id` | ubah status booking (butuh `x-admin-token`) |
 | POST | `/api/contact` | kirim pesan contact (publik, rate limited) |
 | GET | `/api/contact` | daftar pesan (butuh `x-admin-token`) |
-| POST | `/api/payments` | buat transaksi (QRIS / Virtual Account / Credit Card via DOKU, atau invoice Bitcoin manual) |
-| POST | `/api/payments/bitcoin/txid` | guest mengirim transaction ID Bitcoin (tidak menandai lunas) |
+| POST | `/api/payments` | buat transaksi (QRIS / Virtual Account / Credit Card via DOKU, atau invoice Bitcoin via NOWPayments) |
+| POST | `/api/payments/bitcoin/txid` | kompatibilitas lama: guest mengirim transaction ID Bitcoin (tidak menandai lunas) |
 | POST | `/api/payments/callback` | notifikasi server-to-server DOKU (signature diverifikasi) |
-| GET | `/api/payments/status/:orderId` | status pembayaran + cek ulang ke DOKU |
+| POST | `/api/payments/nowpayments/callback` | IPN NOWPayments (HMAC-SHA512 `x-nowpayments-sig`) |
+| GET | `/api/payments/status/:orderId` | status pembayaran + cek ulang ke DOKU/NOWPayments |
 
 Contoh admin request:
 
@@ -393,26 +400,34 @@ Setup:
 5. Metode yang tersedia: QRIS, Bank Transfer (Virtual Account), dan Visa / Credit Card —
    semuanya lewat satu integrasi DOKU Checkout.
 
-### Bitcoin (settlement manual)
+### Bitcoin (hosted invoice via NOWPayments)
 
-DOKU tidak menyediakan channel Bitcoin, jadi Bitcoin diselesaikan **di luar gateway**:
+DOKU tidak menyediakan channel Bitcoin, jadi Bitcoin diselesaikan lewat
+**NOWPayments** dengan hosted invoice:
 
 1. Guest memilih **Bitcoin** di checkout. `POST /api/payments` dengan
-   `{ method: "bitcoin" }` membuat invoice: alamat penerima (`BITCOIN_ADDRESS`),
-   jumlah BTC yang dikunci dari kurs IDR/BTC saat itu (CoinGecko, cache 5 menit,
-   fallback `BITCOIN_IDR_RATE`), dan masa berlaku `BITCOIN_EXPIRY_MINUTES`.
-2. Halaman `/payment-result?order=<merchantOrderId>` menampilkan alamat, jumlah BTC,
-   link BIP21 ("Open in wallet") dan formulir txid. Guest boleh mengirim txid, tetapi
-   itu **tidak** menandai payment lunas.
-3. Admin membuka **Admin → Payments**, memeriksa transfer on-chain, lalu menekan
-   **Mark paid** (atau `POST /api/admin/payments/:id/mark-paid`). Ini mengonfirmasi
-   booking, menjalankan notifikasi owner/guest, dan menulis baris Google Sheet —
-   efek samping yang sama dengan callback DOKU.
-4. **Recheck** tidak berlaku untuk Bitcoin (tidak ada status remote); endpoint itu
-   membalas 400 dan meminta memakai Mark paid.
+   `{ method: "bitcoin" }` memanggil `POST /v1/invoice` NOWPayments
+   (`price_currency: idr`, `pay_currency: btc`). Baris `payments` menyimpan
+   `np_invoice_id`, `np_invoice_url`, dan `np_status = waiting`.
+2. Halaman `/payment-result?order=<merchantOrderId>` menampilkan tombol
+   **Continue to payment** ke halaman hosted NOWPayments. Kurs, alamat BTC, dan
+   nominal satoshi ditentukan NOWPayments per invoice.
+3. NOWPayments memanggil `POST /api/payments/nowpayments/callback`. Signature
+   `x-nowpayments-sig` (HMAC-SHA512 atas body dengan key diurutkan rekursif)
+   diverifikasi terhadap `req.rawBody` memakai `NOWPAYMENTS_IPN_SECRET`.
+   `payment_status: finished` ⇒ payment `paid`, booking `confirmed`, notifikasi
+   owner/guest, dan baris Google Sheet — efek samping yang sama dengan DOKU.
+   `partially_paid` sengaja tetap `pending`.
+4. **Recheck** di **Admin → Payments** berlaku untuk Bitcoin: ia menanyakan
+   `GET /v1/payment/{np_payment_id}`. **Mark paid** tetap ada sebagai override manual.
 
-Isi `BITCOIN_ADDRESS` untuk mengaktifkan opsi ini. `GET /api/health` menampilkan
-ringkasan konfigurasi Bitcoin (tanpa alamat/secret).
+Halaman hasil juga mem-poll `GET /api/payments/status/:orderId`; server hanya
+menanyakan ulang ke NOWPayments paling sering sekali per 2 menit. Callback tetap
+sumber kebenaran utama.
+
+`GET /api/health` menampilkan `nowpayments.configured`, `apiKeySet`,
+`ipnSecretSet`, dan fingerprint 8 karakter (tanpa membocorkan nilai). Probe
+kredensial: `node server/scripts/probe-nowpayments.mjs`.
 
 **Operasional & troubleshooting pembayaran:** lihat
 [`docs/PAYMENT-OPS.md`](docs/PAYMENT-OPS.md) — status tiap klaim, tabel
@@ -484,8 +499,11 @@ Buka **Project → Settings → Environment Variables**, lalu tambahkan:
 | `DOKU_SECRET_KEY` | Secret Key dari Back Office DOKU |
 | `DOKU_MODE` | `sandbox` untuk uji, `production` untuk pembayaran live |
 | `APP_BASE_URL` | URL publik situs, mis. `https://canyoningbali.com` |
-| `BITCOIN_ADDRESS` | (opsional) alamat BTC penerima; kosong = Bitcoin disembunyikan |
-| `BITCOIN_IDR_RATE` | (opsional) fallback kurs IDR/BTC bila CoinGecko tidak terjangkau |
+| `NOWPAYMENTS_API_KEY` | API key NOWPayments; kosong = Bitcoin disembunyikan |
+| `NOWPAYMENTS_IPN_SECRET` | secret verifikasi `x-nowpayments-sig`; kosong = callback ditolak |
+| `NOWPAYMENTS_API_BASE` | (opsional) default `https://api.nowpayments.io/v1` |
+| `BITCOIN_ADDRESS` | (warisan) alur manual lama; tidak dipakai membuat invoice |
+| `BITCOIN_IDR_RATE` | (warisan) fallback kurs IDR/BTC alur manual |
 
 > Akun owner pertama dibuat lewat `npm run db:setup` secara lokal (dari `ADMIN_EMAIL` /
 > `ADMIN_PASSWORD`). Di Vercel tidak perlu `ADMIN_PASSWORD`; login-kan akun yang sudah ada.

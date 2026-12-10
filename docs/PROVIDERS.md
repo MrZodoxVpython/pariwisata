@@ -81,9 +81,12 @@ Di-set di **Vercel → Project → Settings → Environment Variables**, lalu
 | `VERCEL_URL` | Fallback `APP_BASE_URL` untuk callback pembayaran. |
 | `DOKU_MODE` | `sandbox` (default) atau `production`. |
 | `DOKU_EXPIRY_MINUTES` | Default 60. Masa berlaku halaman checkout DOKU. |
-| `BITCOIN_ADDRESS` | Alamat BTC penerima. Kosong ⇒ invoice Bitcoin tidak dibuat. |
-| `BITCOIN_IDR_RATE` | Fallback kurs IDR per 1 BTC bila CoinGecko gagal. |
-| `BITCOIN_EXPIRY_MINUTES` | Default 60. Masa berlaku invoice dan kunci kurs. |
+| `NOWPAYMENTS_API_KEY` | API key NOWPayments. Kosong ⇒ opsi Bitcoin hilang. |
+| `NOWPAYMENTS_IPN_SECRET` | Secret untuk `x-nowpayments-sig`. Kosong ⇒ semua callback ditolak. |
+| `NOWPAYMENTS_API_BASE` | Default `https://api.nowpayments.io/v1`. |
+| `BITCOIN_ADDRESS` | Warisan alur manual; tidak lagi dipakai membuat invoice. |
+| `BITCOIN_IDR_RATE` | Warisan alur manual (fallback kurs CoinGecko). |
+| `BITCOIN_EXPIRY_MINUTES` | Warisan alur manual; default 60. |
 | `VITE_API_BASE_URL` | Client. `/api` untuk deploy satu domain. |
 | `VITE_DEV_API_TARGET` | Client dev proxy. Default `http://localhost:3001`. |
 
@@ -159,6 +162,7 @@ tengah request, bukan saat boot.
 | `019` | `rate_limit_buckets` untuk rate limit lintas instance |
 | `020` | `payments.provider`, `doku_token_id`, `card_masked`, `doku_channel` |
 | `021` | Saklar metode pembayaran: `pay_qris_enabled`, `pay_va_enabled`, `pay_card_enabled` |
+| `022` | NOWPayments: `np_invoice_id`, `np_invoice_url`, `np_payment_id`, `np_status`, `np_pay_address`, `np_pay_amount`, `np_pay_currency` (+ unique index parsial `np_payment_id`) |
 
 ### Akun admin pertama
 
@@ -290,7 +294,8 @@ memperbaiki.
 Satu-satunya jalur pembayaran online lewat gateway. Kode di `server/lib/doku.js`,
 route di `server/routes/payments.js`.
 
-> Bitcoin **bukan** channel DOKU. Bitcoin punya alur manual sendiri (bagian 5b).
+> Bitcoin **bukan** channel DOKU. Bitcoin diselesaikan lewat hosted invoice
+> NOWPayments (bagian 5b).
 
 Integrasi memakai **DOKU Checkout** (hosted page): satu endpoint
 `POST /checkout/v1/payment` mengembalikan `response.payment.url`, lalu browser
@@ -332,7 +337,7 @@ tidak lagi menghardcode keempat metode: ia bertanya dulu ke
 
 | `reason` | Arti |
 |---|---|
-| `gateway_not_configured` | Kredensial DOKU kosong, atau `BITCOIN_ADDRESS` belum diisi |
+| `gateway_not_configured` | Kredensial DOKU kosong, atau `NOWPAYMENTS_API_KEY` belum diisi |
 | `disabled_by_admin` | Saklar di **Site settings → Payment methods** dimatikan |
 
 Saklar itu disimpan di `site_settings` (migrasi `021`), jadi admin bisa berhenti
@@ -432,7 +437,7 @@ bergantung pada pengaturan dashboard, setiap checkout mengirim
 | `503 Payment gateway is not configured yet.` | `DOKU_CLIENT_ID` atau `DOKU_SECRET_KEY` kosong di deployment aktif. |
 | `502 DOKU rejected the payment request` | Client-Id dan Secret Key tidak sepasang, beda environment, atau payload ditolak. Pesan menyertakan `error_messages` dari DOKU. |
 | `503 PAYMENT_METHOD_UNAVAILABLE` (`code` di body) | Channel itu tidak aktif di akun DOKU, atau dimatikan admin di **Site settings → Payment methods**. Guest diminta memilih metode lain; teks asli DOKU ada di log server. |
-| Metode tertentu hilang dari form booking | `GET /api/payments/methods` melaporkan `enabled: false`. Cek `reason`: `disabled_by_admin` ⇒ nyalakan saklarnya; `gateway_not_configured` ⇒ env kredensial (atau `BITCOIN_ADDRESS`) kosong. |
+| Metode tertentu hilang dari form booking | `GET /api/payments/methods` melaporkan `enabled: false`. Cek `reason`: `disabled_by_admin` ⇒ nyalakan saklarnya; `gateway_not_configured` ⇒ env kredensial kosong (DOKU, atau `NOWPAYMENTS_API_KEY` untuk Bitcoin). |
 | Payment tetap `pending` setelah dibayar | Notifikasi tidak sampai. Cek `APP_BASE_URL`, lalu tekan **Recheck** di admin. |
 | `400 Bad Signature` di `webhook_logs` | Secret Key di server ≠ yang dipakai DOKU, atau `Request-Target` tidak cocok dengan path endpoint. |
 | `500` pada setiap `POST /api/payments`, `/api/health` tetap `ok` | Migrasi `020_doku_payments.sql` belum jalan. Cek `payments.schema.ready`; `false` ⇒ `npm run db:migrate`. |
@@ -441,50 +446,99 @@ Detail operasional lengkap: [`PAYMENT-OPS.md`](PAYMENT-OPS.md).
 
 ---
 
-## 5b. Bitcoin — settlement manual
+## 5b. Bitcoin — hosted invoice via NOWPayments
 
-DOKU tidak punya channel Bitcoin, jadi Bitcoin sengaja **tidak** lewat gateway
-apa pun. Kode di `server/lib/bitcoin.js`, route di `server/routes/payments.js`,
-konfirmasi admin di `server/routes/admin/payments.js`.
+DOKU tidak punya channel Bitcoin, jadi Bitcoin diselesaikan lewat **NOWPayments**
+(hosted invoice), bukan gateway DOKU. Kode di `server/lib/nowpayments.js`, route di
+`server/routes/payments.js`, probe di `server/scripts/probe-nowpayments.mjs`.
+
+Alur manual lama (`server/lib/bitcoin.js`: alamat statis + `btc_txid` + **Mark paid**)
+**tidak lagi membuat invoice**. Kolom `bitcoin_*` dan endpoint
+`POST /api/payments/bitcoin/txid` dipertahankan hanya agar baris historis tetap
+terbaca dan bisa ditandai lunas manual.
 
 ### Alur
 
-| Langkah | Endpoint | Efek |
+| Langkah | Endpoint / aksi | Efek |
 |---|---|---|
-| 1 | `POST /api/payments` `{ method: "bitcoin" }` | Invoice dibuat: `bitcoin_address`, `bitcoin_amount`, `bitcoin_rate`, `expires_at` |
-| 2 | Guest membayar on-chain memakai alamat/BIP21 di `/payment-result` | — |
-| 3 | `POST /api/payments/bitcoin/txid` (opsional) | Menyimpan `btc_txid`; **tidak** menandai lunas |
-| 4 | `POST /api/admin/payments/:id/mark-paid` | `paid` + booking `confirmed` + notifikasi + Sheet |
+| 1 | `POST /api/payments` `{ method: "bitcoin" }` | `POST /v1/invoice` (IDR → BTC). Baris disimpan `provider='nowpayments'`, `np_invoice_id`, `np_invoice_url`, `np_status='waiting'` |
+| 2 | Guest membuka `/payment-result?order=…` lalu menekan **Continue to payment** | Diarahkan ke `np_invoice_url` (halaman NOWPayments) |
+| 3 | Guest membayar BTC di halaman NOWPayments | — |
+| 4 | NOWPayments → `POST /api/payments/nowpayments/callback` | Signature diverifikasi, `np_payment_id`/`np_pay_*` disimpan; `payment_status: finished` ⇒ `paid` + booking `confirmed` + notifikasi + Sheet |
+| 5 | `GET /api/payments/status/:orderId` (poll halaman hasil) | Bila callback belum datang, server menanyakan `GET /v1/payment/{id}` (throttle 2 menit) |
 
-`GET /api/admin/payments/:id/recheck` menolak payment Bitcoin dengan 400: tidak ada
-status remote yang bisa ditanyakan. Satu-satunya cara lunas adalah **Mark paid**.
+`POST /api/admin/payments/:id/recheck` **juga berlaku** untuk Bitcoin: ia memanggil
+`GET /v1/payment/{np_payment_id}`. **Mark paid** tetap ada sebagai override manual.
 
-### Kurs dan nominal
+### Pemetaan status
 
-- `getBitcoinIdrRate()` memanggil
-  `api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=idr`, cache 5 menit.
-- Bila CoinGecko tidak terjangkau: pakai `BITCOIN_IDR_RATE`, lalu cache lama.
-- `btcAmountFor()` membulatkan ke 8 desimal (satoshi). Nominal dan kurs **dikunci
-  per invoice** — perubahan kurs tidak mengubah invoice yang sudah terbit.
-- BIP21 (`buildBitcoinUri`) menyertakan `amount`, `label=Canyoning Bali`, dan
-  `message=<merchantOrderId>` agar wallet menampilkan referensi order.
+`server/lib/nowpayments.js` → `mapStatus()`:
+
+| NOWPayments | Lokal | Catatan |
+|---|---|---|
+| `finished` | `paid` | Satu-satunya status yang mengonfirmasi booking |
+| `waiting`, `confirming`, `confirmed`, `sending` | `pending` | Masih berjalan |
+| `partially_paid` | `pending` | **Nominal kurang — jangan pernah auto-paid** |
+| `failed` | `failed` | |
+| `expired` | `expired` | |
+| `refunded` | `null` | Tidak menurunkan baris yang sudah `paid` |
+
+Baris yang sudah `paid` bersifat final: callback/IPN berikutnya hanya dicatat
+sebagai `duplicate` di `webhook_logs` dan tidak pernah menurunkan status.
+
+### Signature IPN
+
+`x-nowpayments-sig` = HMAC-SHA512, hex, atas JSON dengan **key diurutkan rekursif**.
+Karena itu verifikasi memakai `req.rawBody` (byte persis yang dikirim), bukan objek
+hasil parse. Secret yang dipakai adalah `NOWPAYMENTS_IPN_SECRET` — **bukan**
+`NOWPAYMENTS_API_KEY`; keduanya tidak bisa saling menggantikan.
+
+### Nominal dan kurs
+
+- Invoice dibuat `price_currency: 'idr'`, `pay_currency: 'btc'`. Kurs, alamat BTC, dan
+  nominal satoshi **ditentukan NOWPayments** per invoice; server tidak menghitung kurs.
+- Callback membawa `price_amount` + `price_currency`. Bila `price_currency = idr` dan
+  nominalnya tidak cocok dengan yang kita tagih (toleransi Rp1), callback **ditolak**
+  (400) dan tidak mengonfirmasi apa pun.
+- `partially_paid` sengaja dibiarkan `pending` supaya kekurangan bayar tidak pernah
+  dianggap lunas.
 
 ### Konfigurasi
 
-| Variable | Efek kalau kosong |
-|---|---|
-| `BITCOIN_ADDRESS` | Invoice tidak bisa dibuat; opsi Bitcoin tidak berguna. |
-| `BITCOIN_IDR_RATE` | Hanya CoinGecko yang dipakai; kalau CoinGecko down, pembuatan invoice gagal saat cache kosong. |
-| `BITCOIN_EXPIRY_MINUTES` | Default 60. |
+| Variable | Wajib | Efek kalau kosong |
+|---|---|---|
+| `NOWPAYMENTS_API_KEY` | ya | Opsi Bitcoin hilang (`enabled: false`, `reason: gateway_not_configured`). |
+| `NOWPAYMENTS_IPN_SECRET` | ya (produksi) | Invoice tetap dibuat, tetapi **semua callback ditolak** (`400 Bad Signature`) ⇒ pembayaran tidak pernah otomatis `paid`. |
+| `NOWPAYMENTS_API_BASE` | tidak | Default `https://api.nowpayments.io/v1`. |
+| `BITCOIN_ADDRESS`, `BITCOIN_IDR_RATE`, `BITCOIN_EXPIRY_MINUTES` | tidak | Warisan alur manual; tidak dipakai membuat invoice. |
+
+`GET /api/health` melaporkan `nowpayments.configured`, `apiKeySet`, `ipnSecretSet`,
+dan fingerprint 8 karakter untuk masing-masing — cukup untuk membandingkan
+konfigurasi antar-deployment tanpa membocorkan nilainya.
+
+### Probe
+
+`node server/scripts/probe-nowpayments.mjs` memeriksa berurutan:
+
+1. `GET /v1/status` — API key diterima.
+2. `GET /v1/currencies` — `btc` tersedia sebagai `pay_currency`.
+3. `GET /v1/min-amount?currency_from=btc&currency_to=idr` — minimum deposit masuk akal.
+
+Tidak ada sandbox. Satu-satunya verifikasi otomatis adalah **simulasi IPN bertanda
+tangan** (`server/test/nowpayments.test.js`); uji uang nyata cukup sekali dengan
+nominal minimum.
 
 ### Kalau gagal
 
 | Gejala | Arti |
 |---|---|
-| `503 Bitcoin payments are not configured yet.` | `BITCOIN_ADDRESS` kosong di deployment aktif. |
-| `503 Could not get a Bitcoin rate` | CoinGecko gagal **dan** `BITCOIN_IDR_RATE` kosong. |
-| Admin menekan **Recheck** pada baris Bitcoin | Ditolak 400 — pakai **Mark paid**. |
-| Guest mengirim txid tapi status tetap `pending` | Normal: txid hanya petunjuk. Admin harus memverifikasi on-chain. |
+| Opsi Bitcoin tidak muncul | `NOWPAYMENTS_API_KEY` kosong di deployment aktif. Cek `/api/health` → `nowpayments.apiKeySet`. |
+| `502 The Bitcoin gateway rejected the payment request.` | `POST /v1/invoice` gagal (kredensial/parameter). Detail asli ada di log server. |
+| Callback `400 Bad Signature` | `NOWPAYMENTS_IPN_SECRET` kosong atau salah, atau body diubah proxy. Bandingkan `ipnSecretFingerprint` di `/api/health`. |
+| Callback `404 Unknown Order` | `order_id` tidak cocok dengan `merchant_order_id` mana pun. |
+| Callback `400 Amount Mismatch` | `price_amount` tidak sama dengan `payments.amount`; callback tidak mengonfirmasi. |
+| Status tetap `pending` setelah bayar | Tunggu konfirmasi on-chain lalu **Recheck** di Admin → Payments, atau cek `np_status`. |
+| `partially_paid` | Nominal kurang. Biarkan `pending`; refund/konfirmasi dilakukan manual. |
 
 ---
 

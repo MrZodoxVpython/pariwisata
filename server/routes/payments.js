@@ -13,14 +13,14 @@ import {
   dokuConfig,
   parseExpiredDate,
 } from '../lib/doku.js';
+import { BITCOIN_METHOD, buildBitcoinUri } from '../lib/bitcoin.js';
 import {
-  BITCOIN_METHOD,
-  bitcoinConfig,
-  isBitcoinConfigured,
-  getBitcoinIdrRate,
-  btcAmountFor,
-  buildBitcoinUri,
-} from '../lib/bitcoin.js';
+  isNowPaymentsConfigured,
+  createInvoice,
+  getPaymentStatus,
+  verifyIpnSignature,
+  mapStatus,
+} from '../lib/nowpayments.js';
 import { paymentMethodAvailability } from '../lib/paymentMethods.js';
 
 const router = Router();
@@ -72,6 +72,15 @@ function serializePayment(row) {
             message: row.merchant_order_id,
           })
         : null,
+    // NOWPayments invoice state. `npInvoiceUrl` is the hosted page the guest is
+    // redirected to; `npStatus` is the last raw upstream status.
+    npInvoiceId: row.np_invoice_id || null,
+    npInvoiceUrl: row.np_invoice_url || null,
+    npPaymentId: row.np_payment_id || null,
+    npStatus: row.np_status || null,
+    npPayAddress: row.np_pay_address || null,
+    npPayAmount: row.np_pay_amount != null ? Number(row.np_pay_amount) : null,
+    npPayCurrency: row.np_pay_currency || null,
     createdAt: row.created_at,
     expiresAt: row.expires_at,
   };
@@ -135,45 +144,65 @@ async function findPendingPayment(bookingId, plan, method) {
 }
 
 /**
- * Creates a manual Bitcoin invoice for a booking.
+ * Creates a NOWPayments hosted invoice for a Bitcoin payment.
  *
- * DOKU has no Bitcoin channel, so the order is settled outside the gateway:
- * the price is locked to an IDR/BTC rate and an admin confirms the payment once
- * the transaction is visible on-chain (or the guest submits the txid).
+ * DOKU has no Bitcoin channel, so Bitcoin is settled through NOWPayments: we
+ * ask for an invoice in IDR, hand the guest the hosted page, and NOWPayments
+ * calls our IPN webhook once the transfer is confirmed on-chain. The exchange
+ * rate, the BTC address and the exact amount are all NOWPayments' business —
+ * we only keep the ids so the callback and the status poll can find the row.
  */
-async function createBitcoinPayment({ booking, plan, amount }) {
-  if (!isBitcoinConfigured()) {
+async function createNowPaymentsInvoice({ booking, plan, amount }) {
+  if (!isNowPaymentsConfigured()) {
     throw httpError(503, 'Bitcoin payments are not configured yet.');
   }
 
-  const { rate, source } = await getBitcoinIdrRate();
-  if (!rate || rate <= 0) {
-    throw httpError(503, 'Could not fetch a Bitcoin rate. Please try another method.');
+  const merchantOrderId = `CB-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`;
+  const description = `Canyoning Bali - ${booking.tour_name} (${booking.date}, ${
+    plan === 'deposit' ? '25% deposit' : 'full payment'
+  })`;
+
+  let invoice;
+  try {
+    invoice = await createInvoice({
+      amountIdr: amount,
+      orderId: merchantOrderId,
+      description,
+      ipnUrl: `${baseUrl()}/api/payments/nowpayments/callback`,
+      successUrl: `${baseUrl()}/payment-result?order=${encodeURIComponent(merchantOrderId)}`,
+      cancelUrl: `${baseUrl()}/payment-result?order=${encodeURIComponent(merchantOrderId)}`,
+    });
+  } catch (error) {
+    // A rejected invoice must never look like a successful checkout: pass the
+    // upstream detail to the log, and answer with something the guest can act on.
+    console.error(`NOWPayments invoice failed for ${merchantOrderId}: ${error.message}`);
+    throw httpError(502, 'The Bitcoin gateway rejected the payment request. Please try another method.');
   }
 
-  const merchantOrderId = `CB-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`;
-  const bitcoinAmount = btcAmountFor(amount, rate);
-  if (!bitcoinAmount || bitcoinAmount <= 0) {
-    throw httpError(400, 'Invalid booking amount.');
+  const invoiceUrl = invoice?.invoice_url || null;
+  if (!invoiceUrl) {
+    console.error(`NOWPayments returned no invoice_url for ${merchantOrderId}:`, invoice);
+    throw httpError(502, 'The Bitcoin gateway returned an incomplete invoice. Please try another method.');
   }
 
   const inserted = await query(
     `insert into public.payments
       (booking_id, merchant_order_id, reference, payment_method, payment_plan, amount,
-       status, bitcoin_address, bitcoin_amount, bitcoin_rate, expires_at)
-     values ($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9, now() + ($10 || ' minutes')::interval)
+       status, payment_url, provider, np_invoice_id, np_invoice_url, np_status, expires_at)
+     values ($1,$2,$3,$4,$5,$6,'pending',$7,'nowpayments',$8,$9,'waiting',
+             now() + ($10 || ' minutes')::interval)
      returning *`,
     [
       booking.id,
       merchantOrderId,
-      null,
+      invoice.id != null ? String(invoice.id) : null,
       BITCOIN_METHOD,
       plan,
       amount,
-      bitcoinConfig().address,
-      bitcoinAmount,
-      rate,
-      String(bitcoinConfig().expiryMinutes || 60),
+      invoiceUrl,
+      invoice.id != null ? String(invoice.id) : null,
+      invoiceUrl,
+      '60',
     ]
   );
 
@@ -185,7 +214,7 @@ async function createBitcoinPayment({ booking, plan, amount }) {
     [BITCOIN_METHOD, plan, amount, merchantOrderId, booking.id]
   );
 
-  return { payment: inserted.rows[0], rateSource: source };
+  return { payment: inserted.rows[0] };
 }
 
 /**
@@ -265,7 +294,7 @@ router.post(
     }
 
     if (method === BITCOIN_METHOD) {
-      const { payment } = await createBitcoinPayment({ booking, plan, amount });
+      const { payment } = await createNowPaymentsInvoice({ booking, plan, amount });
       return res.status(201).json({ success: true, payment: serializePayment(payment) });
     }
 
@@ -526,6 +555,132 @@ router.post(
 );
 
 /**
+ * POST /api/payments/nowpayments/callback — NOWPayments IPN.
+ *
+ * The body is signed with `x-nowpayments-sig`: HMAC-SHA512 over the JSON with
+ * every object's keys sorted recursively. Verification therefore runs against
+ * `req.rawBody`, the exact bytes received, before anything touches the database.
+ *
+ * Status rules mirror the DOKU callback:
+ *   - only `finished` confirms money and the booking,
+ *   - `partially_paid` stays pending (less than the invoiced amount arrived),
+ *   - a row that is already `paid` is never downgraded,
+ *   - the reported fiat amount must match what we charged.
+ */
+router.post(
+  '/nowpayments/callback',
+  asyncHandler(async (req, res) => {
+    const payload = req.body && typeof req.body === 'object' ? req.body : {};
+    const orderId = cleanString(payload?.order_id, 64);
+
+    if (!verifyIpnSignature(req.rawBody, req.headers['x-nowpayments-sig'])) {
+      console.error('NOWPayments IPN rejected: bad signature');
+      await logWebhook(req, {
+        provider: 'nowpayments',
+        outcome: 'rejected',
+        reason: 'bad signature',
+        merchantOrderId: orderId || null,
+        payload,
+      });
+      return res.status(400).send('Bad Signature');
+    }
+
+    const payment = orderId ? await loadPaymentByOrder(orderId) : null;
+    if (!payment) {
+      console.error('NOWPayments IPN for unknown order:', orderId);
+      await logWebhook(req, {
+        provider: 'nowpayments',
+        outcome: 'rejected',
+        reason: 'unknown order',
+        merchantOrderId: orderId || null,
+        payload,
+      });
+      return res.status(404).send('Unknown Order');
+    }
+
+    const npStatus = String(payload?.payment_status || '').toLowerCase();
+    const nextStatus = mapStatus(npStatus);
+    const paid = nextStatus === 'paid';
+
+    // The fiat amount must match what we invoiced. Only compare when both sides
+    // are IDR; a different price currency cannot be compared without a rate.
+    const priceCurrency = String(payload?.price_currency || '').toLowerCase();
+    if (paid && priceCurrency === 'idr' && payload?.price_amount != null) {
+      const notifiedAmount = Number(payload.price_amount);
+      if (Math.abs(notifiedAmount - Number(payment.amount)) > 1) {
+        console.error(
+          `NOWPayments IPN amount mismatch for ${payment.merchant_order_id}: got ${notifiedAmount}, expected ${payment.amount}`
+        );
+        await logWebhook(req, {
+          provider: 'nowpayments',
+          outcome: 'rejected',
+          reason: `amount mismatch (got ${notifiedAmount}, expected ${payment.amount})`,
+          merchantOrderId: payment.merchant_order_id,
+          payload,
+        });
+        return res.status(400).send('Amount Mismatch');
+      }
+    }
+
+    // A paid row is final: later IPNs are only recorded as duplicates.
+    const isDuplicate = payment.status === 'paid' && paid;
+    const resolvedStatus = payment.status === 'paid' ? 'paid' : nextStatus || payment.status;
+
+    await withTransaction(async (client) => {
+      await client.query(
+        `update public.payments
+            set status = $1,
+                np_payment_id = coalesce($2, np_payment_id),
+                np_status = $3,
+                np_pay_address = coalesce($4, np_pay_address),
+                np_pay_amount = coalesce($5, np_pay_amount),
+                np_pay_currency = coalesce($6, np_pay_currency),
+                callback_payload = $7::jsonb,
+                updated_at = now()
+          where id = $8`,
+        [
+          resolvedStatus,
+          payload?.payment_id != null ? String(payload.payment_id) : null,
+          npStatus || null,
+          payload?.pay_address || null,
+          payload?.pay_amount != null ? Number(payload.pay_amount) : null,
+          payload?.pay_currency || null,
+          JSON.stringify(payload),
+          payment.id,
+        ]
+      );
+
+      if (paid && payment.status !== 'paid') {
+        await client.query(
+          `update public.booking_requests
+              set status = 'confirmed', paid_at = now(), updated_at = now()
+            where id = $1 and status = 'pending'`,
+          [payment.booking_id]
+        );
+      }
+    });
+
+    await logWebhook(req, {
+      provider: 'nowpayments',
+      outcome: isDuplicate ? 'duplicate' : 'accepted',
+      reason: isDuplicate ? 'payment was already paid' : `status ${npStatus || 'unknown'}`,
+      merchantOrderId: payment.merchant_order_id,
+      payload,
+    });
+
+    if (paid && payment.status !== 'paid') {
+      try {
+        await notifyPaidBooking({ ...payment, status: 'paid' });
+      } catch (error) {
+        console.error('Post-payment notifications failed:', error.message);
+      }
+    }
+
+    res.status(200).send('OK');
+  })
+);
+
+/**
  * GET /api/payments/status/:orderId — poll from the payment-result page.
  * Double-checks with DOKU when the callback has not landed yet.
  */
@@ -537,21 +692,22 @@ router.get(
     if (!payment) throw httpError(404, 'Payment not found');
 
     let remote = null;
-    // Bitcoin is settled outside DOKU; there is no remote status to ask for.
-    const isGatewayPayment = Object.values(PAYMENT_METHODS).includes(payment.payment_method);
+    // DOKU methods are confirmed through DOKU; Bitcoin through NOWPayments.
+    const isDokuPayment = Object.values(PAYMENT_METHODS).includes(payment.payment_method);
+    const isBitcoinPayment = payment.payment_method === BITCOIN_METHOD;
 
-    // DOKU asks us to wait at least 60 seconds after a payment before asking
-    // for the status, and the callback remains the primary source of truth, so
-    // only poll when the last remote check is older than the throttle window.
+    // Both providers ask for a status poll rather than a request per page
+    // refresh, and the callback remains the primary source of truth, so only
+    // poll when the last remote check is older than the throttle window.
     const lastChecked = payment.last_checked_at ? new Date(payment.last_checked_at).getTime() : 0;
     const throttleMs = 2 * 60 * 1000;
-    const canCheckRemote =
-      payment.status === 'pending' &&
-      isGatewayPayment &&
-      isDokuConfigured() &&
-      Date.now() - lastChecked > throttleMs;
+    const throttleOk = Date.now() - lastChecked > throttleMs;
 
-    if (canCheckRemote) {
+    const canCheckDoku = payment.status === 'pending' && isDokuPayment && isDokuConfigured() && throttleOk;
+    const canCheckNowPayments =
+      payment.status === 'pending' && isBitcoinPayment && isNowPaymentsConfigured() && throttleOk;
+
+    if (canCheckDoku) {
       try {
         remote = await checkTransaction(payment.merchant_order_id);
         await query(
@@ -601,10 +757,75 @@ router.get(
       }
     }
 
+    // Bitcoin: ask NOWPayments for the authoritative status. The IPN callback is
+    // still primary; this covers the case where it has not landed yet.
+    if (canCheckNowPayments) {
+      try {
+        remote = await getPaymentStatus(payment.np_payment_id);
+        await query(`update public.payments set last_checked_at = now() where id = $1`, [payment.id]);
+
+        const npStatus = String(remote?.payment_status || '').toLowerCase();
+        const mapped = mapStatus(npStatus);
+
+        if (mapped === 'paid' && payment.status !== 'paid') {
+          await query(
+            `update public.payments
+                set status = 'paid', np_status = $2,
+                    np_pay_address = coalesce($3, np_pay_address),
+                    np_pay_amount = coalesce($4, np_pay_amount),
+                    np_pay_currency = coalesce($5, np_pay_currency),
+                    updated_at = now()
+              where id = $1`,
+            [
+              payment.id,
+              npStatus || null,
+              remote?.pay_address || null,
+              remote?.pay_amount != null ? Number(remote.pay_amount) : null,
+              remote?.pay_currency || null,
+            ]
+          );
+          await query(
+            `update public.booking_requests
+                set status = 'confirmed', paid_at = now(), updated_at = now()
+              where id = $1 and status = 'pending'`,
+            [payment.booking_id]
+          );
+          payment.status = 'paid';
+
+          try {
+            await notifyPaidBooking({ ...payment, status: 'paid' });
+          } catch (error) {
+            console.error('Post-payment notifications failed:', error.message);
+          }
+        } else if ((mapped === 'failed' || mapped === 'expired') && payment.status === 'pending') {
+          await query(
+            `update public.payments set status = $2, np_status = $3, updated_at = now() where id = $1`,
+            [payment.id, mapped, npStatus || null]
+          );
+          payment.status = mapped;
+        } else if (npStatus) {
+          await query(`update public.payments set np_status = $2, updated_at = now() where id = $1`, [
+            payment.id,
+            npStatus,
+          ]);
+        }
+      } catch (error) {
+        console.error('NOWPayments status check failed:', error.message);
+      }
+    }
+
+    // DOKU and NOWPayments report status under different keys, so normalise the
+    // poll result before handing it to the client.
+    const remoteSummary = remote
+      ? isBitcoinPayment
+        ? { status: remote.payment_status || null, channel: null }
+        : { status: remote.status, channel: remote.channel }
+      : null;
+
     res.json({
       success: true,
       payment: serializePayment(payment),
-      remote: remote ? { status: remote.status, channel: remote.channel } : null,
+      remote: remoteSummary,
     });
   })
 );

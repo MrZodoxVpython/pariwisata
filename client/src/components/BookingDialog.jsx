@@ -37,7 +37,7 @@ const METHOD_OPTIONS = [
     apiMethod: 'bitcoin',
     label: 'Bitcoin',
     icon: 'bitcoin',
-    blurb: 'You will receive a Bitcoin invoice with an address and the exact BTC amount. Send the transfer, then confirm it on the next page.',
+    blurb: 'You will be redirected to the secure NOWPayments page to pay with Bitcoin. The exchange rate is locked when the invoice is created.',
   },
 ];
 
@@ -284,9 +284,9 @@ export default function BookingDialog() {
         throw new Error('Could not start the payment. Please try again.');
       }
 
-      // Bitcoin is settled outside the gateway: the server issues an invoice
-      // (address + exact BTC amount locked at the quoted rate), and the
-      // payment-result page shows how to pay and where to submit the txid.
+      // Bitcoin is settled through NOWPayments: the server creates a hosted
+      // invoice and the guest is sent to the payment-result page, which offers
+      // the invoice link. No address or rate is handled by our code.
       if (payMethod === 'bitcoin') {
         const payment = await api.createPayment({
           bookingId,
@@ -549,7 +549,7 @@ export default function BookingDialog() {
                 <Icon name="lock" />
                 <span>
                   {payMethod === 'bitcoin'
-                    ? 'Bitcoin is settled on-chain. The rate is locked for this invoice, and the team confirms your transfer once it is visible on the network.'
+                    ? 'Bitcoin payments are processed securely by NOWPayments. The exchange rate is locked when the invoice is created.'
                     : 'Payments are processed securely by DOKU. Your payment details are never stored on our servers.'}
                 </span>
               </div>

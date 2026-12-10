@@ -4,6 +4,7 @@ import { asyncHandler, httpError, cleanString } from '../../lib/http.js';
 import { writeAudit } from '../../lib/audit.js';
 import { checkTransaction, isDokuConfigured, probeCredentials } from '../../lib/doku.js';
 import { BITCOIN_METHOD } from '../../lib/bitcoin.js';
+import { isNowPaymentsConfigured, getPaymentStatus, mapStatus } from '../../lib/nowpayments.js';
 import { notifyPaidBooking } from '../../lib/paymentConfirm.js';
 import { expireStalePayments } from '../../lib/notifications.js';
 import {
@@ -43,6 +44,15 @@ function serializePayment(row) {
     bitcoinAmount: row.bitcoin_amount != null ? Number(row.bitcoin_amount) : null,
     bitcoinRate: row.bitcoin_rate != null ? Number(row.bitcoin_rate) : null,
     btcTxid: row.btc_txid || null,
+    // NOWPayments invoice state: the hosted page, the upstream payment id used
+    // for status polls, and the last raw gateway status.
+    npInvoiceId: row.np_invoice_id || null,
+    npInvoiceUrl: row.np_invoice_url || null,
+    npPaymentId: row.np_payment_id || null,
+    npStatus: row.np_status || null,
+    npPayAddress: row.np_pay_address || null,
+    npPayAmount: row.np_pay_amount != null ? Number(row.np_pay_amount) : null,
+    npPayCurrency: row.np_pay_currency || null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     expiresAt: row.expires_at,
@@ -356,10 +366,66 @@ router.post(
       return res.json({ success: true, payment: serializePayment(payment), changed: false });
     }
 
-    // Bitcoin is settled outside any gateway: there is no remote status to
-    // ask for. Confirm it by hand with POST /:id/mark-paid instead.
+    // Bitcoin settles through NOWPayments now, so a stuck invoice can be
+    // rechecked there instead of being refused. The IPN callback remains the
+    // primary source of truth; this is the manual "nothing arrived yet" button.
     if (payment.payment_method === BITCOIN_METHOD) {
-      throw httpError(400, 'Bitcoin payments are confirmed manually. Use "Mark paid" once the transfer is on-chain.');
+      if (!isNowPaymentsConfigured()) throw httpError(503, 'NOWPayments is not configured.');
+      if (!payment.np_payment_id) {
+        throw httpError(400, 'This invoice has no NOWPayments payment id yet. Wait for the first callback.');
+      }
+
+      const npRemote = await getPaymentStatus(payment.np_payment_id);
+      const npStatus = String(npRemote?.payment_status || '').toLowerCase();
+      const mapped = mapStatus(npStatus);
+      let npChanged = false;
+
+      if (mapped === 'paid' && payment.status !== 'paid') {
+        await query(
+          `update public.payments
+              set status = 'paid', np_status = $2, last_checked_at = now(), updated_at = now()
+            where id = $1`,
+          [payment.id, npStatus || null]
+        );
+        await query(
+          `update public.booking_requests
+              set status = 'confirmed', paid_at = now(), updated_at = now()
+            where id = $1 and status = 'pending'`,
+          [payment.booking_id]
+        );
+        npChanged = true;
+        try {
+          await notifyPaidBooking({ ...payment, status: 'paid' });
+        } catch (error) {
+          console.error('Post-payment notifications failed:', error.message);
+        }
+      } else if ((mapped === 'failed' || mapped === 'expired') && payment.status === 'pending') {
+        await query(
+          `update public.payments set status = $2, np_status = $3, last_checked_at = now(), updated_at = now() where id = $1`,
+          [payment.id, mapped, npStatus || null]
+        );
+        npChanged = true;
+      } else {
+        await query(
+          `update public.payments set np_status = $2, last_checked_at = now(), updated_at = now() where id = $1`,
+          [payment.id, npStatus || null]
+        );
+      }
+
+      await writeAudit(req, {
+        action: 'recheck',
+        entity: 'payment',
+        entityId: payment.id,
+        diff: { provider: 'nowpayments', remoteStatus: npStatus || null, changed: npChanged },
+      });
+
+      const npFresh = await query('select * from public.payments where id = $1', [payment.id]);
+      return res.json({
+        success: true,
+        payment: serializePayment(npFresh.rows[0]),
+        remote: { status: npStatus || null, channel: null },
+        changed: npChanged,
+      });
     }
 
     if (!isDokuConfigured()) throw httpError(503, 'DOKU is not configured.');

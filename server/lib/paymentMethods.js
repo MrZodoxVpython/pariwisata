@@ -1,14 +1,15 @@
 import { query } from './db.js';
 import { PAYMENT_METHODS, isDokuConfigured } from './doku.js';
-import { BITCOIN_METHOD, isBitcoinConfigured } from './bitcoin.js';
+import { BITCOIN_METHOD } from './bitcoin.js';
+import { isNowPaymentsConfigured } from './nowpayments.js';
 
 /**
  * Which payment methods the site may offer right now.
  *
  * Two independent reasons can hide a method:
  *
- *   1. the gateway or wallet is not configured in this deployment
- *      (DOKU keys, BITCOIN_ADDRESS), and
+ *   1. the gateway is not configured in this deployment (DOKU keys,
+ *      NOWPayments API key), and
  *   2. an admin switched the method off in Site settings, usually because the
  *      channel is inactive on the DOKU side and every attempt would fail with
  *      "PAYMENT CHANNEL IS INACTIVE".
@@ -46,7 +47,9 @@ async function loadSettings() {
 export async function paymentMethodAvailability() {
   const settings = await loadSettings();
   const dokuReady = isDokuConfigured();
-  const bitcoinReady = isBitcoinConfigured();
+  // Bitcoin now settles through NOWPayments, so the API key — not a static
+  // wallet address — is what makes the method available.
+  const bitcoinReady = isNowPaymentsConfigured();
 
   const methods = {};
 

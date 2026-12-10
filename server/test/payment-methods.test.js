@@ -38,11 +38,22 @@ test('every DOKU method is disabled when the gateway is not configured', async (
   }
 });
 
-test('Bitcoin is disabled while no wallet address is set', async () => {
-  delete process.env.BITCOIN_ADDRESS;
+test('Bitcoin is disabled while NOWPayments is not configured', async () => {
+  delete process.env.NOWPAYMENTS_API_KEY;
   const { methods } = await paymentMethodAvailability();
   assert.equal(methods.bitcoin.enabled, false);
   assert.equal(methods.bitcoin.reason, 'gateway_not_configured');
+});
+
+test('a configured NOWPayments key enables Bitcoin', async () => {
+  process.env.NOWPAYMENTS_API_KEY = 'test-key';
+  try {
+    const { methods } = await paymentMethodAvailability();
+    assert.equal(methods.bitcoin.enabled, true);
+    assert.equal(methods.bitcoin.reason, null);
+  } finally {
+    delete process.env.NOWPAYMENTS_API_KEY;
+  }
 });
 
 test('a configured gateway leaves DOKU methods enabled by default', async () => {

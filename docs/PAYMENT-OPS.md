@@ -99,30 +99,41 @@ masuk menu **Operations → Payments** (role owner/manager).
 | `GET /api/admin/payments` | Daftar payment + filter status/pencarian + total (collected/paid/pending/expired/failed) |
 | `GET /api/admin/payments/webhooks` | Log callback terbaru, filter `outcome` |
 | `GET /api/admin/payments/:id` | Detail + riwayat callback + payload tersimpan |
-| `POST /api/admin/payments/:id/recheck` | Tanya status otoritatif ke DOKU, update lokal, tulis audit (ditolak untuk Bitcoin) |
+| `POST /api/admin/payments/:id/recheck` | Tanya status otoritatif ke DOKU atau NOWPayments, update lokal, tulis audit |
 | `POST /api/admin/payments/:id/mark-paid` | Konfirmasi manual invoice Bitcoin: `paid` + booking `confirmed` + notifikasi + Sheet |
 | `POST /api/admin/payments/expire-stale` | Jalankan sweep expiry manual |
 
 `recheck` memetakan `transaction.status`: `SUCCESS` → `paid` (+ booking `confirmed`),
 `FAILED` → `failed`, `EXPIRED`/`TIMEOUT` → `expired`, `PENDING`/`REDIRECT` → tetap `pending`.
 
-### 2.6 Bitcoin — settlement manual
+### 2.6 Bitcoin — hosted invoice via NOWPayments
 
-DOKU tidak punya channel Bitcoin, jadi Bitcoin berada di luar gateway: server
-menerbitkan invoice (alamat + nominal BTC dikunci pada kurs saat itu) dan admin
-mengonfirmasi sendiri.
+DOKU tidak punya channel Bitcoin, jadi Bitcoin diselesaikan lewat **NOWPayments**:
+server membuat hosted invoice (harga IDR, pembayaran BTC) dan NOWPayments memanggil
+IPN kita saat transfer terkonfirmasi on-chain. Alur manual lama (alamat statis +
+txid + **Mark paid**) tidak lagi membuat invoice.
 
-- Migrasi `016_bitcoin_payments.sql` menambah `bitcoin_address`, `bitcoin_amount`,
-  `bitcoin_rate`, `btc_txid` (+ index pada `btc_txid`).
-- `POST /api/payments` dengan `method: "bitcoin"` membuat invoice. Kurs dari CoinGecko
-  (cache 5 menit), fallback `BITCOIN_IDR_RATE`.
-- Guest melihat alamat, nominal, link BIP21, dan formulir txid di `/payment-result`.
-  txid hanya bukti tambahan — **tidak** menandai lunas.
-- Admin menekan **Mark paid** di **Admin → Payments** setelah verifikasi on-chain.
-- Efek samping `paid` dipusatkan di `server/lib/paymentConfirm.js`
+- Migrasi `016_bitcoin_payments.sql` (warisan) menambah `bitcoin_address`,
+  `bitcoin_amount`, `bitcoin_rate`, `btc_txid`. Migrasi `022_nowpayments.sql`
+  menambah `np_invoice_id`, `np_invoice_url`, `np_payment_id`, `np_status`,
+  `np_pay_address`, `np_pay_amount`, `np_pay_currency`, plus unique index parsial
+  pada `np_payment_id`.
+- `POST /api/payments` `{ method: "bitcoin" }` → `POST /v1/invoice`
+  (`price_currency: idr`, `pay_currency: btc`). Baris disimpan dengan
+  `provider = 'nowpayments'` dan `payment_url = np_invoice_url`.
+- `POST /api/payments/nowpayments/callback` memverifikasi `x-nowpayments-sig`
+  (HMAC-SHA512 atas body dengan key diurutkan rekursif) lewat `req.rawBody`.
+  `finished` ⇒ `paid` + booking `confirmed` + notifikasi + Sheet. `partially_paid`
+  tetap `pending`.
+- `GET /api/payments/status/:orderId` ikut mem-poll NOWPayments (throttle 2 menit)
+  bila callback belum datang; `POST /api/admin/payments/:id/recheck` melakukan hal
+  yang sama secara manual.
+- **Mark paid** tetap tersedia sebagai override manual (mis. refund/keputusan bisnis).
+- Efek samping `paid` tetap dipusatkan di `server/lib/paymentConfirm.js`
   (`notifyPaidBooking`), dipakai bersama callback DOKU, recheck admin, dan Mark paid.
 
-> Alur lengkap, kurs, dan troubleshooting: [`PROVIDERS.md` §5b](PROVIDERS.md#5b-bitcoin--settlement-manual).
+> Alur lengkap, signature, pemetaan status, dan troubleshooting:
+> [`PROVIDERS.md` §5b](PROVIDERS.md#5b-bitcoin--hosted-invoice-via-nowpayments).
 
 ### 2.7 Channel DOKU mati: pesan jelas + metode yang mati tidak ditawarkan
 
@@ -154,9 +165,9 @@ memperbaikinya, jadi dua hal diubah:
 | `site_settings.pay_card_enabled` | Tampilkan Visa / Credit Card |
 | `GET /api/payments/methods` | `{ methods: { qris: { enabled, reason } … } }`, `no-store` |
 
-`reason` = `gateway_not_configured` (kredensial / `BITCOIN_ADDRESS` kosong) atau
-`disabled_by_admin`. Bitcoin tidak punya saklar: ia hilang sendiri selama
-`BITCOIN_ADDRESS` kosong.
+`reason` = `gateway_not_configured` (kredensial DOKU kosong, atau
+`NOWPAYMENTS_API_KEY` kosong untuk Bitcoin) atau `disabled_by_admin`. Bitcoin
+tidak punya saklar admin: ia hilang sendiri selama `NOWPAYMENTS_API_KEY` kosong.
 
 > Ini mitigasi, bukan perbaikan akar masalah. Channel tetap harus diaktifkan di
 > DOKU Back Office; saklar hanya menghentikan guest melihat kegagalan yang tidak

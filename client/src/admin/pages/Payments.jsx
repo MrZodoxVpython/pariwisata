@@ -353,16 +353,28 @@ export default function Payments() {
                 label: 'Actions',
                 render: (_, row) =>
                   row.paymentMethod === 'bitcoin' && row.status !== 'paid' ? (
-                    <button
-                      type="button"
-                      className="admin-btn sm"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        markPaid(row);
-                      }}
-                    >
-                      Mark paid
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        className="admin-btn ghost sm"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          recheck(row);
+                        }}
+                      >
+                        Recheck
+                      </button>{' '}
+                      <button
+                        type="button"
+                        className="admin-btn sm"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          markPaid(row);
+                        }}
+                      >
+                        Mark paid
+                      </button>
+                    </>
                   ) : (
                     <button
                       type="button"
@@ -408,32 +420,72 @@ export default function Payments() {
             <p><strong>Guest:</strong> {detail.payment.bookingName || '—'} · {detail.payment.bookingTour || '—'}</p>
             <p><strong>Booking status:</strong> {detail.payment.bookingStatus || '—'}</p>
 
-            {/* Manual Bitcoin invoice: the guest paid on-chain, so an admin has
-                to verify the transfer and confirm it here. */}
+            {/* Bitcoin: NOWPayments issues the invoice and reports its status.
+                The legacy manual fields stay visible for old rows, and Mark paid
+                remains available as a manual override. */}
             {detail.payment.paymentMethod === 'bitcoin' ? (
               <>
-                <p>
-                  <strong>BTC amount:</strong> <code className="admin-code">{btc(detail.payment.bitcoinAmount)}</code>
-                  {detail.payment.bitcoinRate ? (
-                    <span className="admin-muted"> (rate {formatMoney(detail.payment.bitcoinRate)} / BTC)</span>
-                  ) : null}
-                </p>
-                <p>
-                  <strong>BTC address:</strong>{' '}
-                  <code className="admin-code">{detail.payment.bitcoinAddress || '—'}</code>
-                </p>
+                {detail.payment.npInvoiceUrl ? (
+                  <p>
+                    <strong>NOWPayments invoice:</strong>{' '}
+                    <a href={detail.payment.npInvoiceUrl} target="_blank" rel="noreferrer">
+                      open invoice
+                    </a>
+                    {detail.payment.npStatus ? (
+                      <span className="admin-muted"> (gateway status: {detail.payment.npStatus})</span>
+                    ) : null}
+                  </p>
+                ) : null}
+                {detail.payment.npPaymentId ? (
+                  <p>
+                    <strong>NOWPayments payment id:</strong>{' '}
+                    <code className="admin-code">{detail.payment.npPaymentId}</code>
+                  </p>
+                ) : null}
+                {detail.payment.npPayAddress ? (
+                  <p>
+                    <strong>BTC address:</strong>{' '}
+                    <code className="admin-code">{detail.payment.npPayAddress}</code>
+                  </p>
+                ) : null}
+                {detail.payment.npPayAmount ? (
+                  <p>
+                    <strong>BTC amount:</strong> <code className="admin-code">{btc(detail.payment.npPayAmount)}</code>
+                  </p>
+                ) : null}
+
+                {detail.payment.bitcoinAmount ? (
+                  <p>
+                    <strong>Legacy BTC amount:</strong>{' '}
+                    <code className="admin-code">{btc(detail.payment.bitcoinAmount)}</code>
+                    {detail.payment.bitcoinRate ? (
+                      <span className="admin-muted"> (rate {formatMoney(detail.payment.bitcoinRate)} / BTC)</span>
+                    ) : null}
+                  </p>
+                ) : null}
+                {detail.payment.bitcoinAddress ? (
+                  <p>
+                    <strong>Legacy BTC address:</strong>{' '}
+                    <code className="admin-code">{detail.payment.bitcoinAddress}</code>
+                  </p>
+                ) : null}
                 <p>
                   <strong>Guest txid:</strong>{' '}
                   {detail.payment.btcTxid ? (
                     <code className="admin-code admin-clamp">{detail.payment.btcTxid}</code>
                   ) : (
-                    <span className="admin-muted">not submitted yet</span>
+                    <span className="admin-muted">not submitted</span>
                   )}
                 </p>
                 {detail.payment.status !== 'paid' ? (
-                  <button type="button" className="admin-btn" onClick={() => markPaid(detail.payment)}>
-                    Mark paid
-                  </button>
+                  <>
+                    <button type="button" className="admin-btn ghost" onClick={() => recheck(detail.payment)}>
+                      Recheck NOWPayments
+                    </button>{' '}
+                    <button type="button" className="admin-btn" onClick={() => markPaid(detail.payment)}>
+                      Mark paid
+                    </button>
+                  </>
                 ) : null}
               </>
             ) : null}
