@@ -147,6 +147,7 @@ router.post(
         query('update public.articles set sort_order = $1 where slug = $2', [index, String(slug)])
       )
     );
+    await writeAudit(req, { action: 'update', entity: 'article', diff: { reorder: slugs } });
     res.json({ success: true });
   })
 );

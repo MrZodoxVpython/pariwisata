@@ -94,6 +94,7 @@ router.post(
         query('update public.quiz_questions set sort_order = $1 where id = $2', [index, String(id)])
       )
     );
+    await writeAudit(req, { action: 'update', entity: 'quiz_question', diff: { reorder: ids } });
     res.json({ success: true });
   })
 );

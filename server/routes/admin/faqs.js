@@ -90,6 +90,7 @@ router.post(
         query('update public.faqs set sort_order = $1 where id = $2', [index, String(id)])
       )
     );
+    await writeAudit(req, { action: 'update', entity: 'faq', diff: { reorder: ids } });
     res.json({ success: true });
   })
 );

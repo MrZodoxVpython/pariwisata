@@ -160,7 +160,7 @@ export default function BookingDetail() {
               <input type="date" value={form.date} onChange={(event) => set('date', event.target.value)} required />
             </Field>
             <Field label="Guests">
-              <input type="number" min="1" max="8" value={form.people} onChange={(event) => set('people', event.target.value)} required />
+              <input type="number" min="1" max="50" value={form.people} onChange={(event) => set('people', event.target.value)} required />
             </Field>
             <Field label="Pickup point">
               <select value={form.pickup_id} onChange={(event) => set('pickup_id', event.target.value)}>

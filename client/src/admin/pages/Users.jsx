@@ -49,6 +49,7 @@ export default function Users() {
 
   const resetPassword = async (event) => {
     event.preventDefault();
+    if (!window.confirm(`Reset the password for ${resetTarget.email}? This signs them out of all sessions.`)) return;
     setError('');
     try {
       await adminApi.post(`/users/${resetTarget.id}/reset-password`, { password: newPassword });

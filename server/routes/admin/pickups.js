@@ -86,6 +86,7 @@ router.post(
         query('update public.pickups set sort_order = $1 where id = $2', [index, String(id)])
       )
     );
+    await writeAudit(req, { action: 'update', entity: 'pickup', diff: { reorder: ids } });
     res.json({ success: true });
   })
 );

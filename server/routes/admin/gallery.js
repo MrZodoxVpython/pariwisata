@@ -101,6 +101,7 @@ router.post(
         query('update public.gallery set sort_order = $1 where id = $2', [index, String(id)])
       )
     );
+    await writeAudit(req, { action: 'update', entity: 'gallery', diff: { reorder: ids } });
     res.json({ success: true });
   })
 );

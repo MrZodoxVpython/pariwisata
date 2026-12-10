@@ -70,7 +70,7 @@ function ConvertModal({ open, onClose, message, onDone }) {
           <input type="date" value={form.date} onChange={(event) => setForm((prev) => ({ ...prev, date: event.target.value }))} required />
         </Field>
         <Field label="Guests">
-          <input type="number" min="1" max="8" value={form.people} onChange={(event) => setForm((prev) => ({ ...prev, people: event.target.value }))} required />
+          <input type="number" min="1" max="50" value={form.people} onChange={(event) => setForm((prev) => ({ ...prev, people: event.target.value }))} required />
         </Field>
         <Field label="Pickup">
           <select value={form.pickup_id} onChange={(event) => setForm((prev) => ({ ...prev, pickup_id: event.target.value }))}>

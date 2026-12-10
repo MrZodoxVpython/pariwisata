@@ -125,6 +125,12 @@ router.patch(
       ]
     );
     if (!rows[0]) throw httpError(404, 'Media not found.');
+    await writeAudit(req, {
+      action: 'update',
+      entity: 'media',
+      entityId: req.params.id,
+      diff: { alt: rows[0].alt, caption: rows[0].caption },
+    });
     res.json({ success: true, media: rows[0] });
   })
 );
@@ -136,7 +142,13 @@ router.delete(
     const item = rows[0];
     if (!item) throw httpError(404, 'Media not found.');
 
-    const used = await query('select 1 from public.gallery where id = $1', [item.url]);
+    // A gallery row may store either the bare object path or the public URL, so
+    // match on every identifier we hold for this media row.
+    const identifiers = [item.url, item.path].filter(Boolean);
+    const used = await query(
+      'select 1 from public.gallery where id = any($1::text[]) limit 1',
+      [identifiers]
+    );
     if (used.rows[0]) throw httpError(409, 'This image is still used in the gallery.');
 
     await removeObject(item.path);

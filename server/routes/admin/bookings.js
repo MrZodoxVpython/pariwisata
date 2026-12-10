@@ -7,7 +7,10 @@ import { toCsv, sendCsv } from '../../lib/csv.js';
 import { queueNotification } from '../../lib/notifications.js';
 
 const router = Router();
-const MAX_PEOPLE = 8;
+// Matches the public booking route and the booking_requests check constraint
+// (1–50). The per-tour daily_capacity is enforced separately by assertCapacity,
+// so a small fixed ceiling here only blocked legitimate large-group bookings.
+const MAX_PEOPLE = 50;
 const STATUSES = ['pending', 'confirmed', 'completed', 'cancelled'];
 const TRANSITIONS = {
   pending: ['confirmed', 'cancelled'],
@@ -42,7 +45,7 @@ function cleanEmail(value) {
 }
 
 /** Capacity check that ignores the booking being edited. */
-async function assertCapacity(executor, { tourId, date, people, excludeId = null, onlyIfNeeded = true }) {
+async function assertCapacity(executor, { tourId, date, people, excludeId = null }) {
   const tourResult = await executor(
     'select id, daily_capacity from public.tours where id = $1 for update',
     [tourId]
@@ -79,7 +82,6 @@ async function assertCapacity(executor, { tourId, date, people, excludeId = null
     ]);
   }
 
-  if (!onlyIfNeeded) return { capacity, booked };
   return { capacity, booked };
 }
 
@@ -374,7 +376,9 @@ router.patch(
       patch.people = people;
     }
     if (body.tour_id !== undefined || body.tourId !== undefined) {
-      patch.tour_id = cleanString(body.tour_id || body.tourId, 80);
+      const tourId = cleanString(body.tour_id || body.tourId, 80);
+      if (!tourId) throw httpError(400, 'Tour is required.');
+      patch.tour_id = tourId;
     }
     if (body.pickup_id !== undefined || body.pickupId !== undefined) {
       patch.pickup_id = body.pickup_id || body.pickupId || null;
