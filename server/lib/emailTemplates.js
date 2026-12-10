@@ -38,8 +38,14 @@ function siteBaseUrl() {
   return String(raw).trim().replace(/\/+$/, '');
 }
 
+/**
+ * PNG, not WebP. Outlook for Windows uses the Word rendering engine and cannot
+ * decode WebP at all, so a WebP logo shows as a broken-image box for a large
+ * slice of corporate inboxes. The .png variant is generated from the source
+ * asset at 192px to keep the message small.
+ */
 function logoUrl() {
-  return `${siteBaseUrl()}/assets/canyoning-bali-logo-192.webp`;
+  return `${siteBaseUrl()}/assets/canyoning-bali-logo-192.png`;
 }
 
 function esc(value) {
@@ -111,6 +117,10 @@ function button(href, label) {
  * recognisable at a glance without changing the layout.
  */
 function shell({ preheader, heading, intro, body, accent = BRAND.primary }) {
+  // The logo artwork is dark (grey wordmark, mid-blue mark) and the brand bar
+  // is near-black, so the mark was effectively invisible at 1.4:1 contrast.
+  // It sits on a white rounded tile instead; the tile also gives the PNG a
+  // defined box, which keeps Outlook from collapsing the image.
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -120,7 +130,7 @@ function shell({ preheader, heading, intro, body, accent = BRAND.primary }) {
 <title>${esc(heading)}</title>
 </head>
 <body style="margin:0;padding:0;background:${BRAND.canvas}">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(preheader || '')}</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">${esc(preheader || '')}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${BRAND.canvas};padding:24px 12px">
   <tr>
     <td align="center">
@@ -130,11 +140,15 @@ function shell({ preheader, heading, intro, body, accent = BRAND.primary }) {
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
               <tr>
                 <td align="left" style="vertical-align:middle">
-                  <img src="${logoUrl()}" alt="Canyoning Bali" height="36" style="height:36px;width:auto;display:block;border:0" />
+                  <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                    <tr>
+                      <td style="background:#FFFFFF;border-radius:8px;padding:7px 10px;line-height:0">
+                        <img src="${logoUrl()}" alt="Canyoning Bali" height="30" width="30" style="height:30px;width:30px;display:block;border:0" />
+                      </td>
+                    </tr>
+                  </table>
                 </td>
-                <td align="right" style="vertical-align:middle;font-family:${FONT};font-size:12px;color:#9FB2BC">
-                  ${esc(preheader || 'Canyoning Bali')}
-                </td>
+                <td align="right" style="vertical-align:middle;font-family:${FONT};font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8FA5B1">Canyoning Bali</td>
               </tr>
             </table>
           </td>
