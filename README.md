@@ -101,7 +101,7 @@ SUPABASE_STORAGE_BUCKET=media
 
 # --- Notifikasi (opsional) ---
 RESEND_API_KEY=
-MAIL_FROM=Canyoning Bali <info@canyoningbali.id>
+MAIL_FROM=Canyoning Bali <info@canyoningbali.web.id>
 FONNTE_TOKEN=
 CRON_SECRET=<string-random>                        # dipakai Vercel cron untuk dispatch
 

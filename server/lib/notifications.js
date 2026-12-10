@@ -144,14 +144,26 @@ function escapeHtml(value) {
     .replace(/"/g, '&quot;');
 }
 
+/**
+ * Sender address for every outgoing mail.
+ *
+ * Resend only accepts a `from` on a domain verified in the account; with the
+ * shared `onboarding@resend.dev` sender it answers 403 "you can only send
+ * testing emails to your own email address", so every real notification fails.
+ * The default therefore points at the verified domain, and MAIL_FROM can still
+ * override it per deployment.
+ */
+const DEFAULT_MAIL_FROM = 'Canyoning Bali <info@canyoningbali.web.id>';
+
 async function sendEmail(to, subject, text) {
   const key = process.env.RESEND_API_KEY;
   if (!key) throw new Error('RESEND_API_KEY is not configured.');
+  const from = String(process.env.MAIL_FROM || '').trim() || DEFAULT_MAIL_FROM;
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      from: process.env.MAIL_FROM || 'Canyoning Bali <onboarding@resend.dev>',
+      from,
       to: [to],
       subject,
       text,
@@ -160,6 +172,16 @@ async function sendEmail(to, subject, text) {
   });
   if (!response.ok) {
     const body = await response.text();
+    // 403 with this wording means the `from` domain is not verified (or the key
+    // can only mail its own address). Say so, because the raw Resend message
+    // reads like a credential problem and sends people hunting the API key.
+    if (response.status === 403 && /verify|testing emails/i.test(body)) {
+      throw new Error(
+        `Email provider error (403): sender "${from}" is not on a verified Resend domain, ` +
+          `or this API key may only send to its own address. Verify the domain at resend.com/domains ` +
+          `and set MAIL_FROM to an address on it. Provider said: ${body.slice(0, 200)}`
+      );
+    }
     throw new Error(`Email provider error (${response.status}): ${body.slice(0, 200)}`);
   }
 }

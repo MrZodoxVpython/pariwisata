@@ -61,7 +61,7 @@ Di-set di **Vercel → Project → Settings → Environment Variables**, lalu
 | `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` | Supabase Storage | Upload media balas 503; gambar lama tetap tampil. |
 | `SUPABASE_STORAGE_BUCKET` | Supabase Storage | Default `media`. |
 | `RESEND_API_KEY` | Resend | Email tidak dikirim; baris tetap masuk tabel `notifications`. |
-| `MAIL_FROM` | Resend | Default `Canyoning Bali <onboarding@resend.dev>`. |
+| `MAIL_FROM` | Resend | Default `Canyoning Bali <info@canyoningbali.web.id>`. |
 | `FONNTE_TOKEN` | Fonnte | WhatsApp tidak dikirim. |
 | `CRON_SECRET` | internal | Cron dispatch hanya bisa dipicu admin yang login. |
 | `SHEET_WEBHOOK_URL` + `SHEET_WEBHOOK_SECRET` | Apps Script | Baris tetap `queued`, tidak pernah terkirim. |
@@ -552,12 +552,13 @@ aplikasi ini; tidak ada SMTP.
 | Variable | Wajib | Catatan |
 |---|---|---|
 | `RESEND_API_KEY` | ya | Kosong ⇒ email tidak pernah dikirim. |
-| `MAIL_FROM` | tidak | Default `Canyoning Bali <onboarding@resend.dev>`. |
+| `MAIL_FROM` | tidak | Default `Canyoning Bali <info@canyoningbali.web.id>` (domain terverifikasi akun). |
 
 Domain pengirim harus **sudah diverifikasi** di dashboard Resend. Kalau belum,
 Resend menolak dengan `403` dan pesannya tersimpan di kolom `error` tabel
 `notifications`. `onboarding@resend.dev` hanya boleh mengirim ke alamat pemilik
-akun — cukup untuk uji, tidak untuk tamu sungguhan.
+akun — cukup untuk uji, tidak untuk tamu sungguhan. Karena itu default
+`MAIL_FROM` menunjuk ke domain terverifikasi, bukan ke pengirim bersama itu.
 
 ### Template yang ada
 
