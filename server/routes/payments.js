@@ -21,7 +21,7 @@ import {
   verifyIpnSignature,
   mapStatus,
 } from '../lib/nowpayments.js';
-import { paymentMethodAvailability } from '../lib/paymentMethods.js';
+import { paymentMethodAvailability, markChannelInactive, markChannelHealthy } from '../lib/paymentMethods.js';
 
 const router = Router();
 
@@ -327,6 +327,9 @@ router.post(
         // Back Office setting.
         notificationUrl: `${baseUrl()}/api/payments/callback`,
       });
+      // The channel answered, so clear any earlier refusal: this is how a
+      // freshly activated QRIS or card channel returns without a deploy.
+      await markChannelHealthy(method);
     } catch (error) {
       // Validation/config errors thrown by createCheckout itself (400/503) must
       // keep their own status instead of becoming a gateway failure.
@@ -340,6 +343,10 @@ router.post(
         console.error(
           `DOKU channel inactive for method "${method}": ${error.message}`
         );
+        // Remember the refusal so /methods stops offering this channel until
+        // the merchant activates it, instead of sending the next guest into the
+        // same dead end.
+        await markChannelInactive(method, error.message);
         // No payment row is written when checkout creation fails, so without
         // this the refusal would exist only in the platform log. Recording it
         // in webhook_logs makes "which channel is dead" answerable from the

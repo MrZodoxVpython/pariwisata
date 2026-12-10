@@ -163,6 +163,7 @@ tengah request, bukan saat boot.
 | `020` | `payments.provider`, `doku_token_id`, `card_masked`, `doku_channel` |
 | `021` | Saklar metode pembayaran: `pay_qris_enabled`, `pay_va_enabled`, `pay_card_enabled` |
 | `022` | NOWPayments: `np_invoice_id`, `np_invoice_url`, `np_payment_id`, `np_status`, `np_pay_address`, `np_pay_amount`, `np_pay_currency` (+ unique index parsial `np_payment_id`) |
+| `023` | `payment_channel_health`: menandai channel DOKU yang menolak (`PAYMENT CHANNEL IS INACTIVE`) |
 
 ### Akun admin pertama
 
@@ -333,12 +334,40 @@ tidak lagi menghardcode keempat metode: ia bertanya dulu ke
 }
 ```
 
-`reason` hanya dua nilai:
+`reason` ada tiga nilai:
 
 | `reason` | Arti |
 |---|---|
 | `gateway_not_configured` | Kredensial DOKU kosong, atau `NOWPAYMENTS_API_KEY` belum diisi |
+| `channel_inactive` | DOKU menolak channel itu dengan `PAYMENT CHANNEL IS INACTIVE` (belum diaktifkan di akun merchant) |
 | `disabled_by_admin` | Saklar di **Site settings → Payment methods** dimatikan |
+
+#### Channel yang mati di sisi DOKU
+
+`PAYMENT CHANNEL IS INACTIVE` adalah keputusan akun merchant, bukan bug kode:
+`payment_method_types` yang dikirim sudah sesuai dokumentasi
+(`["QRIS"]`, `["CREDIT_CARD"]`, daftar `VIRTUAL_ACCOUNT_*`). Selama channel
+belum diaktifkan, setiap checkout ke channel itu dijawab DOKU dengan `400`.
+
+Karena itu kegagalan tersebut dicatat di `payment_channel_health` (migrasi
+`023`) saat `POST /api/payments` menerima error itu, dan method tersebut
+langsung hilang dari `GET /api/payments/methods` dengan `reason:
+"channel_inactive"` — guest tidak lagi diarahkan ke halaman yang pasti gagal.
+
+Catatan itu kedaluwarsa sendiri setelah **10 menit** (`CHANNEL_RETRY_MS` di
+`server/lib/paymentMethods.js`), jadi begitu channel diaktifkan di dashboard
+DOKU, method kembali muncul tanpa deploy. Checkout yang berhasil juga menghapus
+catatan lama lewat `markChannelHealthy()`.
+
+Cara mengaktifkan (di luar kode):
+
+| Channel | Langkah |
+|---|---|
+| QRIS | DOKU Dashboard → **Settings → Account → Service → ADD SERVICE → QRIS → ACTIVATE**. Persetujuan 1–2 hari kerja. |
+| Credit Card | Butuh perjanjian acquiring terpisah; hubungi DOKU. |
+
+Sementara channel belum aktif, tamu tetap bisa membayar lewat **Virtual
+Account**, yang sudah terbukti membuat checkout (`201`) di akun ini.
 
 Saklar itu disimpan di `site_settings` (migrasi `021`), jadi admin bisa berhenti
 menawarkan channel yang mati tanpa deploy. `POST /api/payments` memeriksa

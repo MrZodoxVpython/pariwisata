@@ -71,3 +71,29 @@ test('a configured gateway leaves DOKU methods enabled by default', async () => 
     delete process.env.DOKU_SECRET_KEY;
   }
 });
+
+// A refused channel must stop being offered, and must come back on its own once
+// the cool-down expires (that is how a freshly activated DOKU channel returns
+// without a deploy). The health lookup fails soft without a database, so these
+// exercise the decision function directly.
+test('a recently refused channel is hidden with reason channel_inactive', async () => {
+  const { channelStateReason } = await import('../lib/paymentMethods.js');
+  const justNow = new Date().toISOString();
+  assert.equal(
+    channelStateReason({ state: 'inactive', checked_at: justNow }),
+    'channel_inactive'
+  );
+});
+
+test('a refusal older than the cool-down is retried', async () => {
+  const { channelStateReason } = await import('../lib/paymentMethods.js');
+  const longAgo = new Date(Date.now() - 11 * 60 * 1000).toISOString();
+  assert.equal(channelStateReason({ state: 'inactive', checked_at: longAgo }), null);
+});
+
+test('a healthy or unknown channel is never hidden', async () => {
+  const { channelStateReason } = await import('../lib/paymentMethods.js');
+  assert.equal(channelStateReason(null), null);
+  assert.equal(channelStateReason({ state: 'unknown', checked_at: new Date().toISOString() }), null);
+  assert.equal(channelStateReason({ state: 'inactive', checked_at: null }), null);
+});
