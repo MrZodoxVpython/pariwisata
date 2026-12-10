@@ -5,7 +5,7 @@ import { serializeBooking } from '../lib/serializers.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 import { requireAdmin } from '../middleware/admin.js';
 import { getAvailability } from '../lib/availability.js';
-import { queueNotification } from '../lib/notifications.js';
+import { queueNotification, dispatchQueued } from '../lib/notifications.js';
 
 const router = Router();
 // Hard ceiling for a single request; the real limit is each tour's daily_capacity.
@@ -125,21 +125,34 @@ router.post(
     const serialized = serializeBooking(booking);
 
     const settings = await query('select notify_email, notify_whatsapp from public.site_settings where id = 1');
+    const queued = [];
     if (settings.rows[0]?.notify_email) {
-      await queueNotification({
+      queued.push(await queueNotification({
         channel: 'email',
         recipient: settings.rows[0].notify_email,
         template: 'booking_created',
         payload: { booking: serialized },
-      });
+      }));
     }
     if (settings.rows[0]?.notify_whatsapp) {
-      await queueNotification({
+      queued.push(await queueNotification({
         channel: 'whatsapp',
         recipient: settings.rows[0].notify_whatsapp,
         template: 'booking_created',
         payload: { booking: serialized },
-      });
+      }));
+    }
+
+    // Send now instead of waiting for the daily cron: a booking request is
+    // time-sensitive and the owner should hear about it within seconds. A
+    // failure here is harmless — the rows stay queued and the cron retries.
+    const queuedIds = queued.filter(Boolean).map((row) => row.id);
+    if (queuedIds.length) {
+      try {
+        await dispatchQueued(queuedIds.length, { ids: queuedIds });
+      } catch (error) {
+        console.error('Immediate booking notification dispatch failed:', error.message);
+      }
     }
 
     res.status(201).json({
